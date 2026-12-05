@@ -1,0 +1,84 @@
+{
+ "name": "Numakers PETG Translucent @Flux",
+ "filament_settings_id": [
+  "Numakers PETG Translucent @Flux"
+ ],
+ "filament_vendor": [
+  "Numakers"
+ ],
+ "filament_type": [
+  "PETG"
+ ],
+ "default_filament_colour": [
+  "#E8E8E8"
+ ],
+ "nozzle_temperature": [
+  "240"
+ ],
+ "nozzle_temperature_initial_layer": [
+  "240"
+ ],
+ "textured_plate_temp": [
+  "70"
+ ],
+ "textured_plate_temp_initial_layer": [
+  "70"
+ ],
+ "hot_plate_temp": [
+  "70"
+ ],
+ "hot_plate_temp_initial_layer": [
+  "70"
+ ],
+ "eng_plate_temp": [
+  "70"
+ ],
+ "eng_plate_temp_initial_layer": [
+  "70"
+ ],
+ "supertack_plate_temp": [
+  "70"
+ ],
+ "supertack_plate_temp_initial_layer": [
+  "70"
+ ],
+ "cool_plate_temp": [
+  "45"
+ ],
+ "cool_plate_temp_initial_layer": [
+  "45"
+ ],
+ "textured_cool_plate_temp": [
+  "45"
+ ],
+ "textured_cool_plate_temp_initial_layer": [
+  "45"
+ ],
+ "fan_min_speed": [
+  "20"
+ ],
+ "fan_max_speed": [
+  "40"
+ ],
+ "fan_cooling_layer_time": [
+  "15"
+ ],
+ "slow_down_layer_time": [
+  "7"
+ ],
+ "slow_down_min_speed": [
+  "10"
+ ],
+ "overhang_fan_speed": [
+  "100"
+ ],
+ "filament_flow_ratio": [
+  "1.04"
+ ],
+ "filament_max_volumetric_speed": [
+  "10"
+ ],
+ "overhang_fan_threshold": [
+  "0%"
+ ]
+}

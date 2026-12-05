@@ -1,0 +1,77 @@
+{
+ "name": "(#4) PETG PETG-HS Pitch Black - Numakers - PipSpool",
+ "from": "User",
+ "version": "2.5.0.0",
+ "filament_settings_id": [
+  "(#4) PETG PETG-HS Pitch Black - Numakers - PipSpool"
+ ],
+ "filament_vendor": [
+  "Numakers"
+ ],
+ "filament_type": [
+  "PETG"
+ ],
+ "default_filament_colour": [
+  "#111111"
+ ],
+ "nozzle_temperature": [
+  "230"
+ ],
+ "nozzle_temperature_initial_layer": [
+  "230"
+ ],
+ "supertack_plate_temp": [
+  "65"
+ ],
+ "supertack_plate_temp_initial_layer": [
+  "65"
+ ],
+ "cool_plate_temp": [
+  "45"
+ ],
+ "cool_plate_temp_initial_layer": [
+  "45"
+ ],
+ "textured_cool_plate_temp": [
+  "45"
+ ],
+ "textured_cool_plate_temp_initial_layer": [
+  "45"
+ ],
+ "eng_plate_temp": [
+  "65"
+ ],
+ "eng_plate_temp_initial_layer": [
+  "65"
+ ],
+ "hot_plate_temp": [
+  "65"
+ ],
+ "hot_plate_temp_initial_layer": [
+  "65"
+ ],
+ "textured_plate_temp": [
+  "65"
+ ],
+ "textured_plate_temp_initial_layer": [
+  "65"
+ ],
+ "fan_min_speed": [
+  "40"
+ ],
+ "fan_max_speed": [
+  "70"
+ ],
+ "fan_cooling_layer_time": [
+  "15"
+ ],
+ "slow_down_layer_time": [
+  "7"
+ ],
+ "slow_down_min_speed": [
+  "10"
+ ],
+ "overhang_fan_speed": [
+  "100"
+ ]
+}
