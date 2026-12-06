@@ -60,7 +60,8 @@ run from a folder with no stray `.py`
 
 guesses | none measured on Flux
 - every placement read off the community mesh and photos
-- feet corners | screen on the base pod slope, 38 deg read off the base mesh
+- base outline 202 x 305, notches 45 wide, front 55 deep, back 22 deep, feet on (±85, ±137): bottom-plate photos scaled to 202 wide, agree within ±3 mm | mesh foot pockets sit at (±80, ±131.5), photo puts the pads nearer the corners
+- screen on the base pod slope, 38 deg read off the base mesh
 - camera front cover centred on the x motor box front, 1 mm proud
 - toolhead: nozzle on the community nozzle's X and Z, carriage back seated on the beam front | A1 and A1 mini share the module
 - z top cap top held at the community cap's, keeps 365 tall | x end cap 2 mm past the beam end

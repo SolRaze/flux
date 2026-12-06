@@ -81,7 +81,7 @@ TOWER = np.array([-67.0, -99.5])         # tower socket centre, read off the bas
 SOCKET_FLOOR = base_z0 + 30.0
 RAIL_X = 59.0                            # Y rail line on the base
 for i, (sx, sy) in enumerate([(85, 137), (-85, 137), (85, -137), (-85, -137)]):
-    add(f"foot-{i + 1}", put(load("foot"), ("mid", sx), ("mid", sy), ("min", 0)), note="corner guess")
+    add(f"foot-{i + 1}", put(load("foot"), ("mid", sx), ("mid", sy), ("min", 0)), note="corner, bottom-plate photo ±3 mm")
 
 # tower
 tower = add("z-column", put(load("z-axis"), ("mid", TOWER[0]), ("mid", TOWER[1]), ("min", SOCKET_FLOOR)))
