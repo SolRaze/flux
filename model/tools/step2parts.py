@@ -1,7 +1,9 @@
 """step2parts.py <step> <out dir> [label substring ...]: every leaf solid (or the named ones) to <label>.stl, 0.05 mm tolerance."""
 import sys
 from pathlib import Path
-from build123d import import_step, export_stl
+
+from build123d import export_stl, import_step
+
 step, out, *want = sys.argv[1:]
 Path(out).mkdir(parents=True, exist_ok=True)
 c = import_step(step)

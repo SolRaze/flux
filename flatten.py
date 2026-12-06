@@ -1,4 +1,9 @@
-import json, sys, urllib.request, urllib.parse
+import json
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
 BASE = "https://raw.githubusercontent.com/SoftFever/OrcaSlicer/main/resources/profiles/BBL/"
 def get(kind, name):
     url = BASE + kind + "/" + urllib.parse.quote(name + ".json")
@@ -11,6 +16,6 @@ def flat(kind, name):
 kind, name, out = sys.argv[1:4]
 c = flat(kind, name)
 if len(sys.argv) > 4:  # overlay a local user preset
-    c.update({k: v for k, v in json.load(open(sys.argv[4])).items()})
+    c.update({k: v for k, v in json.loads(Path(sys.argv[4]).read_text()).items()})
 c["inherits"] = ""; c["from"] = "User"; c["type"] = kind
-json.dump(c, open(out, "w"), indent=1); print(kind, c.get("name"), len(c))
+Path(out).write_text(json.dumps(c, indent=1)); print(kind, c.get("name"), len(c))

@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """gcheck.py <X.gcode.3mf>... | no-purge and slow-motion check, exit 1 on any fault.
 Limits: no X below -6, no purge or filament change, XY travel 200 mm/s and 2000 mm/s2 once printing."""
-import re, sys, zipfile
+import re
+import sys
+import zipfile
 
 V, A = 200, 2000
 W = re.compile(r'([A-Z])(-?\d*\.?\d+)')
 
 def check(lines):
-    bad, pos = [], dict(X=None, Y=None, Z=0.0)
+    bad, pos = [], {"X": None, "Y": None, "Z": 0.0}
     rel, f, body, feed, acc, erel = False, 0, False, 0, 0, False
-    lo, hi, prime, info, layer1 = [1e9]*3, [-1e9]*3, 0.0, {}, [1e9, 1e9, -1e9, -1e9]
+    lo, hi, prime, info = [1e9]*3, [-1e9]*3, 0.0, {}
     for n, raw in enumerate(lines, 1):
-        if raw.startswith('; FEATURE:') or raw.startswith(';TYPE:'):
+        if raw.startswith(('; FEATURE:', ';TYPE:')):
             k = raw.split(':', 1)[1].strip(); body |= k != 'Custom'
             if k == 'Custom': body = False
         if m := re.match(r'; (total estimated time|model printing time|filament used \[g\]|total filament used \[g\]|total layer number|max_z_height)\s*[:=]\s*(.*)', raw):

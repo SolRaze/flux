@@ -67,7 +67,7 @@ guesses | none measured on Flux
 - spool holder arm 42 deg down toward the bed, from the 2051485 front photo
 - top handle foot bolted on the z column cap front with the cap screws | holder root 15 mm behind tower centre, clears the foot | XY not measured
 - chain mount seats approximate: pin on the chain's end pin, body turned by its pin axis and the chain's run | end pins and tangents read off photos
-- side chain S-bends to take up its slack at this gantry height | head chain arch height follows its link count
+- side chain S-bends to take up its slack at this gantry height | head chain: low run box top to toolhead, IMG_3952 | links fitted to the run, `fit=True`, count on Flux not counted
 - cable diameters, the PTFE inlet on the x motor side, port spots on the community datums
 - stock cables: sag and rise read off 2051485 photos | filament from the roller hub, spool not modelled
 

@@ -1,5 +1,11 @@
 """3mf -> one OBJ per build item in plate coordinates. usage: explode.py X.gcode.3mf outdir"""
-import sys, zipfile, os, re, xml.etree.ElementTree as ET
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
 NS = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
 PP = "{http://schemas.microsoft.com/3dmanufacturing/production/2015/06}path"
 z = zipfile.ZipFile(sys.argv[1]); out = sys.argv[2]; os.makedirs(out, exist_ok=True)
@@ -31,7 +37,7 @@ def tris(p, oid, T, acc):
 root = "3D/3dmodel.model"
 cfg = ET.fromstring(z.read("Metadata/model_settings.config"))
 oname = {o.get("id"): next(m.get("value") for m in o.findall("metadata") if m.get("key") == "name") for o in cfg.findall("object")}
-import json; meta = []
+meta = []
 for n, it in enumerate(doc(root).find(NS + "build").iter(NS + "item")):
     acc = ([], [])
     tris(root, it.get("objectid"), M(it.get("transform")), acc)
@@ -40,4 +46,4 @@ for n, it in enumerate(doc(root).find(NS + "build").iter(NS + "item")):
     with open(f"{out}/{n:03d}.obj", "w") as f:
         f.writelines(f"v {x} {y} {zz}\n" for x, y, zz in acc[0])
         f.writelines(f"f {a+1} {b+1} {c+1}\n" for a, b, c in acc[1])
-json.dump(meta, open(f"{out}/items.json", "w")); print(n + 1, "items")
+Path(f"{out}/items.json").write_text(json.dumps(meta)); print(n + 1, "items")

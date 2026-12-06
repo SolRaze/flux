@@ -4,7 +4,10 @@ Layer is the slicer's `M73 L<n>` number; it prints at Z = n x layer height.
 dz (mm) is added to every Z: the measured top minus the sliced top, when the stopped job lost its Z reference.
 No homing, no bed leveling, no purge: Flux must still hold the position of the stopped job.
 Before sending, dry-run the Z with paper on the part's top (see README)."""
-import hashlib, re, sys, zipfile
+import hashlib
+import re
+import sys
+import zipfile
 
 src, layer, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 dz = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0

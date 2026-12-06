@@ -15,15 +15,15 @@ Frame: mm | +X printer left | +Y front | Z up | z 0 the table | x 0 y 0 the base
 Same frame as Solder's model. Every placement below is read off the community mesh and photos, none measured on Flux.
 """
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import trimesh
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
-from mw3mf import items  # noqa: E402
-from pins import pins, lobe  # noqa: E402
+from mw3mf import items
+from pins import lobe, pins
 from scipy.optimize import minimize
 
 D = Path(__file__).resolve().parent
@@ -396,8 +396,9 @@ def clip_on(l, clip):
 CHAINS = {}   # tag -> (pins, pin axis): the cables follow them
 
 
-def chain_job(job, link_name, clip_name, tag, nrm, start, end):
-    """start, end: (mount name, lobe r, lobe deg range, pin point, tangent the chain runs along there, flip)."""
+def chain_job(job, link_name, clip_name, tag, nrm, start, end, fit=False):
+    """start, end: (mount name, lobe r, lobe deg range, pin point, tangent the chain runs along there, flip).
+    fit: fewest links of the job that land, for a chain shortened on the printer, else every link in the job."""
     src = JOBS / f"cable-chain/{job}.3mf"
     names = [n for n, _ in items(src)]
     count = sum(1 for n in names if n == link_name or n.startswith(link_name + "-"))
@@ -406,7 +407,11 @@ def chain_job(job, link_name, clip_name, tag, nrm, start, end):
     p0, t0, p1, t1 = np.asarray(start[3], float), np.asarray(start[4], float), np.asarray(end[3], float), np.asarray(end[4], float)
     p1 = p1 - (p1 - p0).dot(nrm) * nrm                     # both pins in one bend plane
     lo, hi = bend_limits(l, F, M)
-    q, head, th, miss = articulate(count, pitch, p0, t0, p1, t1, nrm, (max(lo, -BEND_MAX), min(hi, BEND_MAX)))
+    lim = (max(lo, -BEND_MAX), min(hi, BEND_MAX))
+    for n in range(int(np.linalg.norm(p1 - p0) // pitch) + 1, count + 1) if fit else (count,):
+        q, head, th, miss = articulate(n, pitch, p0, t0, p1, t1, nrm, lim)
+        if miss < 0.3: break
+    count = n
     links = chain_mesh(l, F, M, q, head, nrm, clip_on(l, mesh_of(src, clip_name)))
     add(f"{tag}-links", links, group="mods", source=f"jobs/cable-chain/{job}.3mf", kind="community",
         note=f"{count} links + clips, pitch {pitch:.1f} off the pins, joints {th.min():.0f}..{th.max():.0f} deg, miss {miss:.1f} mm")
@@ -426,12 +431,13 @@ chain_job("side-chain", "a1-chain-stl", "a1-chain-clip-stl", "side-chain", [0, 1
           ("rv03-bottom-mount-v03-3-stl", 5.8, (30, 60), p0, [0, 0, 1], False),
           ("rv03-top-mount-v05-1-stl", 6.0, (-10, 10), p1, [0, 0, 1], False))
 
-# head chain: x motor box top arching over to the toolhead top, bend in the XZ plane
-q0 = [box.mean(0)[0] + 10, box.mean(0)[1] - 5, box[1, 2] + 20]
-q1 = [thb_b.mean(0)[0], box.mean(0)[1] - 5, thb_b[1, 2] + 34]
+# head chain: L seen from the front, IMG_3952: up out of the open x motor box top, bent over to run flat at the
+# toolhead top's height into the toolhead mount. Links fitted to that run, the count on Flux not counted.
+q0 = [box.mean(0)[0], box.mean(0)[1] - 5, box[1, 2] - 10]
+q1 = [thb_b.mean(0)[0], box.mean(0)[1] - 5, thb_b[1, 2] + 15]
 chain_job("head-chain", "chain-v2-test-3-3-8-stl", "chain-v2-clip-test-3-3-8-stl", "head-chain", [0, 1, 0],
           ("top-test-fit-mount-8-p1-stl", 3.9, (0, 40), q0, [0, 0, 1], False),
-          ("print-head-test-6-stl", 3.9, (120, 150), q1, [0, 0, -1], False))
+          ("print-head-test-6-stl", 3.9, (120, 150), q1, [1, 0, 0], False), fit=True)
 
 # bed chain: bed rear underside back, then a U loop down to the base rear, bend in the YZ plane
 BB = B("bed")

@@ -14,7 +14,7 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
-from preview import BLACK, SIDES, camera, frame, shoot  # noqa: E402
+from preview import BLACK, SIDES, camera, frame, shoot
 
 VIEWS = dict(SIDES) | {"iso-rear": (-0.9, -1.2, 0.8), "iso-left": (1.3, 0.9, 0.6)}
 # close-ups: name -> (centre, span, view direction), world mm, written by assemble.py

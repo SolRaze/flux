@@ -25,7 +25,7 @@ def pins(m, axis, top=6, min_arc=0.35, radii=None):
         for s in (1, -1):                       # hole: normal points at the centre | boss: away from it
             p = c2 + s * r * n2
             key = np.round(p / CELL).astype(int)
-            uniq, inv = np.unique(key, axis=0, return_inverse=True)
+            _, inv = np.unique(key, axis=0, return_inverse=True)
             votes = np.bincount(inv.ravel(), weights=w)
             for i in np.argsort(votes)[::-1][:top]:
                 sel = inv.ravel() == i
@@ -33,10 +33,10 @@ def pins(m, axis, top=6, min_arc=0.35, radii=None):
                 cover = len(np.unique(np.round(ang / (np.pi / 18)))) / 36   # 10 deg bins
                 if cover < min_arc: continue
                 uv = np.average(p[sel], axis=0, weights=w[sel])
-                out.append(dict(uv=uv, c=u_ax * uv[0] + v_ax * uv[1] + a * (ca[sel].min() + ca[sel].max()) / 2,
-                                r=round(r, 1), kind="hole" if s > 0 else "boss",
-                                span=(round(ca[sel].min(), 2), round(ca[sel].max(), 2)), votes=round(votes[i], 1),
-                                cover=round(cover, 2)))
+                out.append({"uv": uv, "c": u_ax * uv[0] + v_ax * uv[1] + a * (ca[sel].min() + ca[sel].max()) / 2,
+                            "r": round(r, 1), "kind": "hole" if s > 0 else "boss",
+                            "span": (round(ca[sel].min(), 2), round(ca[sel].max(), 2)), "votes": round(votes[i], 1),
+                            "cover": round(cover, 2)})
     out.sort(key=lambda d: -d["votes"])
     best = []
     for d in out:                               # one peak per centre and kind

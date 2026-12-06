@@ -8,8 +8,8 @@ As a module: items(path, scale) yields (name, trimesh) for assemble.py.
 """
 import re
 import sys
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 import numpy as np

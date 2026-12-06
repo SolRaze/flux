@@ -1,7 +1,12 @@
-import json, sys, zipfile, subprocess, collections
+import collections
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 job, img, out = sys.argv[1:4]
 need = json.loads(sys.argv[4])  # name -> (maker count or None, note)
-objs = json.load(open(job))
+objs = json.loads(Path(job).read_text())
 names = list(dict.fromkeys(o["name"] for o in objs))
 code = {n: chr(65 + i) for i, n in enumerate(names)}
 cnt = collections.Counter(o["name"] for o in objs)

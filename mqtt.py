@@ -1,5 +1,12 @@
 # Minimal MQTT 3.1.1 over TLS to Flux: subscribe to reports, ask for a full status push.
-import os, ssl, socket, struct, json, sys, time, subprocess
+import json
+import os
+import socket
+import ssl
+import struct
+import subprocess
+import time
+
 # FLUX_CODE and FLUX_SN, else pass entry Flux: line 1 access code, field `sn:` serial
 P = [] if os.environ.get("FLUX_CODE") and os.environ.get("FLUX_SN") else subprocess.run(
     ["pass", "show", "Flux"], capture_output=True, text=True, check=True).stdout.splitlines()
@@ -17,7 +24,7 @@ def pkt(t, body):
 def read(s):
     h = s.recv(1)
     if not h: raise EOFError
-    m, n, sh = 0, 0, 0
+    n, sh = 0, 0
     while True:
         b = s.recv(1)[0]; n |= (b & 127) << sh; sh += 7
         if not b & 128: break
@@ -35,7 +42,7 @@ s.send(pkt(0x30, enc(f"device/{SN}/request") + json.dumps(req).encode()))
 s.settimeout(10); end = time.time() + 12
 while time.time() < end:
     try: t, d = read(s)
-    except (socket.timeout, EOFError): break
+    except (TimeoutError, EOFError): break
     if t >> 4 != 3: continue
     tl = struct.unpack("!H", d[:2])[0]; msg = json.loads(d[2 + tl:])
     p = msg.get("print", {})

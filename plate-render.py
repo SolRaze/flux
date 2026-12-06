@@ -1,7 +1,12 @@
-import bpy, sys, glob
+import glob
+import sys
 from pathlib import Path
+
+import bpy
+
 sys.path.insert(0, str(Path(__file__).resolve().parent / "model/tools"))
 from preview import camera, shoot
+
 src, out, tag = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
