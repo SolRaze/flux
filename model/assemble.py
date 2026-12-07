@@ -239,14 +239,15 @@ BITE = 0.5   # mm3 of new overlap past the straight pose that counts as a stop
 
 
 def articulate(n, pitch, p0, t0, p1, t1, nrm, lim):
-    """n rigid links pin to pin from pin p0 (leaving along t0) to pin p1 (arriving along t1), bending about nrm.
+    """n rigid links pin to pin, pitch one value or one per link, from pin p0 (leaving along t0) to pin p1 (arriving along t1), bending about nrm.
     Joint angles: mount-link, n-1 link-link, link-mount, each within lim (deg). Solved for the smoothest bend that
     lands exactly. Returns (pins (n+1, 3), headings (n, 3), joint angles deg, end miss mm)."""
     nrm = np.asarray(nrm, float); e1 = np.asarray(t0, float); e1 -= e1.dot(nrm) * nrm; e1 /= np.linalg.norm(e1)
     e2 = np.cross(nrm, e1)
+    pitch = np.broadcast_to(np.asarray(pitch, float), (n,))
     d = np.asarray(p1, float) - p0; goal = np.array([d @ e1, d @ e2]); phi1 = np.arctan2(t1 @ e2, t1 @ e1)
     def end(th):
-        psi = np.cumsum(th[:n]); return pitch * np.array([np.cos(psi).sum(), np.sin(psi).sum()])
+        psi = np.cumsum(th[:n]); return np.array([pitch @ np.cos(psi), pitch @ np.sin(psi)])
     cons = [{"type": "eq", "fun": lambda th: end(th) - goal}, {"type": "eq", "fun": lambda th: th.sum() - phi1}]
     bounds = [tuple(np.radians(lim))] * (n + 1)
     best = None
@@ -254,23 +255,22 @@ def articulate(n, pitch, p0, t0, p1, t1, nrm, lim):
         x0 = np.full(n + 1, phi1 / (n + 1)) + k * np.sin(np.linspace(0, 2 * np.pi, n + 1)) * 0.3
         r = minimize(lambda th: np.sum(np.diff(th) ** 2), np.clip(x0, *bounds[0]), method="SLSQP",
                      bounds=bounds, constraints=cons, options={"maxiter": 500, "ftol": 1e-10})
-        miss = np.linalg.norm(end(r.x) - goal) + abs(r.x.sum() - phi1) * pitch
+        miss = np.linalg.norm(end(r.x) - goal) + abs(r.x.sum() - phi1) * pitch.mean()
         if best is None or miss < best[1] - 1e-6 or (abs(miss - best[1]) < 1e-6 and r.fun < best[2]):
             best = (r.x, miss, r.fun)
     th = best[0]; psi = np.cumsum(th[:n])
     head = np.cos(psi)[:, None] * e1 + np.sin(psi)[:, None] * e2
-    q = np.vstack([p0, p0 + pitch * np.cumsum(head, axis=0)])
+    q = np.vstack([p0, p0 + np.cumsum(pitch[:, None] * head, axis=0)])
     return q, head, np.degrees(th), best[1] + abs(d @ nrm)
 
 
-def chain_mesh(l, F, M, q, head, nrm, clip=None):
-    """Links placed F on q[i], M on q[i+1], X on nrm. clip: (mesh, local pose) put on every link the same way."""
+def chain_mesh(kinds, q, head, nrm):
+    """kinds[i] = (link mesh, F, clip mesh): link i placed F on q[i], M on q[i+1], X on nrm, its clip with it."""
     out = []
-    for i, y in enumerate(head):
+    for (l, F, clip), i, y in zip(kinds, range(len(head)), head):
         T = np.eye(4); T[:3, :3] = np.c_[nrm, y, np.cross(nrm, y)]; T[:3, 3] = q[i] - T[:3, :3] @ F
         m = l.copy(); m.apply_transform(T); out.append(m)
-        if clip is not None:
-            c = clip.copy(); c.apply_transform(T); out.append(c)
+        c = clip.copy(); c.apply_transform(T); out.append(c)
     return trimesh.util.concatenate(out)
 
 
@@ -396,23 +396,24 @@ def clip_on(l, clip):
 CHAINS = {}   # tag -> (pins, pin axis): the cables follow them
 
 
-def chain_job(job, link_name, clip_name, tag, nrm, start, end, fit=False):
+def chain_job(job, link_name, clip_name, tag, nrm, start, end, count, short=None):
     """start, end: (mount name, lobe r, lobe deg range, pin point, tangent the chain runs along there, flip).
-    fit: fewest links of the job that land, for a chain shortened on the printer, else every link in the job."""
+    count: links on Flux, counted by sol. short: (link name, clip name), one shorter link first, at the start mount."""
     src = JOBS / f"cable-chain/{job}.3mf"
-    names = [n for n, _ in items(src)]
-    count = sum(1 for n in names if n == link_name or n.startswith(link_name + "-"))
     l, F, M = link_pins(mesh_of(src, link_name)); pitch = np.linalg.norm(M - F)
+    kinds = [(l, F, clip_on(l, mesh_of(src, clip_name)))] * count
+    pitches = [pitch] * count
+    if short:
+        ls, Fs, Ms = link_pins(mesh_of(src, short[0]))
+        kinds.insert(0, (ls, Fs, clip_on(ls, mesh_of(src, short[1])))); pitches.insert(0, np.linalg.norm(Ms - Fs))
     nrm = np.asarray(nrm, float)
     p0, t0, p1, t1 = np.asarray(start[3], float), np.asarray(start[4], float), np.asarray(end[3], float), np.asarray(end[4], float)
     p1 = p1 - (p1 - p0).dot(nrm) * nrm                     # both pins in one bend plane
     lo, hi = bend_limits(l, F, M)
     lim = (max(lo, -BEND_MAX), min(hi, BEND_MAX))
-    for n in range(int(np.linalg.norm(p1 - p0) // pitch) + 1, count + 1) if fit else (count,):
-        q, head, th, miss = articulate(n, pitch, p0, t0, p1, t1, nrm, lim)
-        if miss < 0.3: break
-    count = n
-    links = chain_mesh(l, F, M, q, head, nrm, clip_on(l, mesh_of(src, clip_name)))
+    q, head, th, miss = articulate(len(kinds), pitches, p0, t0, p1, t1, nrm, lim)
+    links = chain_mesh(kinds, q, head, nrm)
+    count = f"{count}" + (" + 1 short" if short else "")
     add(f"{tag}-links", links, group="mods", source=f"jobs/cable-chain/{job}.3mf", kind="community",
         note=f"{count} links + clips, pitch {pitch:.1f} off the pins, joints {th.min():.0f}..{th.max():.0f} deg, miss {miss:.1f} mm")
     for (n, r, deg, at, tan, flip), leave in ((start, t0), (end, -t1)):
@@ -429,23 +430,24 @@ p0 = [x_out, TOWER[1] + 10, BASE_TOP - 5]
 p1 = [x_out + 8, TOWER[1] + 10, box[0, 2] - 18]
 chain_job("side-chain", "a1-chain-stl", "a1-chain-clip-stl", "side-chain", [0, 1, 0],
           ("rv03-bottom-mount-v03-3-stl", 5.8, (30, 60), p0, [0, 0, 1], False),
-          ("rv03-top-mount-v05-1-stl", 6.0, (-10, 10), p1, [0, 0, 1], False))
+          ("rv03-top-mount-v05-1-stl", 6.0, (-10, 10), p1, [0, 0, 1], False), 12)
 
 # head chain: L seen from the front, IMG_3952: up out of the open x motor box top, bent over to run flat at the
-# toolhead top's height into the toolhead mount. Links fitted to that run, the count on Flux not counted.
+# toolhead top's height into the toolhead mount. 16 links + 1 short, sol's count | the short one is the shortest, 3-3, first at the box.
 q0 = [box.mean(0)[0], box.mean(0)[1] - 5, box[1, 2] - 10]
 q1 = [thb_b.mean(0)[0], box.mean(0)[1] - 5, thb_b[1, 2] + 15]
 chain_job("head-chain", "chain-v2-test-3-3-8-stl", "chain-v2-clip-test-3-3-8-stl", "head-chain", [0, 1, 0],
           ("top-test-fit-mount-8-p1-stl", 3.9, (0, 40), q0, [0, 0, 1], False),
-          ("print-head-test-6-stl", 3.9, (120, 150), q1, [1, 0, 0], False), fit=True)
+          ("print-head-test-6-stl", 3.9, (120, 150), q1, [1, 0, 0], False), 16,
+          short=("chain-v2-test-3-3-stl", "chain-v2-clip-test-3-3-stl"))
 
 # bed chain: bed rear underside back, then a U loop down to the base rear, bend in the YZ plane
 BB = B("bed")
 r0 = [RAIL_X + 30, BB[0, 1] + 10, BB[0, 2] - 6]
 r1 = [RAIL_X + 30, B("base")[0, 1] + 20, base_z0 + 18]
-chain_job("bed-chain", "chain-test-1-stl", "chain-clip-test-3-stl", "bed-chain", [1, 0, 0],
+chain_job("bed-chain-17", "chain-test-1-stl", "chain-clip-test-3-stl", "bed-chain", [1, 0, 0],
           ("bed-mount-tet-4-stl", 6.0, (-10, 10), r0, [0, -1, 0], False),
-          ("base-mount-test-1-stl", 6.0, (-10, 10), r1, [0, 1, 0], False))
+          ("base-mount-test-1-stl", 6.0, (-10, 10), r1, [0, 1, 0], False), 17)
 
 # cables: round tubes through the chains on the pin line, out to their ports | diameters and port spots guessed
 SIDE_CABLE_R = 5.0   # braided sleeve over the gantry loom, side chain photo
