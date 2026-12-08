@@ -17,6 +17,8 @@ send)
   : "${FLUX_CODE:=$(pass show Flux | head -1)}"; export FLUX_CODE
   printf 'user = "bblp:%s"\n' "$FLUX_CODE" | curl -K - --ssl-reqd -k -T "$2" "ftps://5.0.0.11:990/$f"
   FLUX_RAW=$(printf '{"print":{"command":"project_file","sequence_id":"3","param":"Metadata/plate_1.gcode","url":"file:///sdcard/%s","subtask_name":"%s","md5":"","use_ams":false,"vibration_cali":false,"bed_leveling":true,"flow_cali":false,"timelapse":false,"layer_inspect":false}}' "$f" "${f%.gcode.3mf}") \
-    python3 "$D/mqtt.py" ;;
+    python3 "$D/mqtt.py"
+  # job history, the printer's own logger/ is encrypted: date, file, printer | process | filament
+  unzip -p "$2" Metadata/project_settings.config | python3 -c 'import sys,json,time;d=json.load(sys.stdin);print(time.strftime("%Y-%m-%d %H:%M"),sys.argv[1],d.get("printer_settings_id"),d.get("print_settings_id"),",".join(d.get("filament_settings_id",[])),sep="\t")' "$f" >> "$D/jobs/sent.tsv" ;;
 *) echo "usage: flux.sh slice <model> [process.json] [filament.json] | send <X.gcode.3mf>" >&2; exit 2 ;;
 esac
