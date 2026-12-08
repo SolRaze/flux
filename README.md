@@ -62,8 +62,10 @@ jobs
 
 knave
 - `/srv/flux/` | `compose.yml` project `flux` | `.env` mode 600 holds host, access code, serial | restart unless-stopped
-- `flux-shim`/ bambu-moonraker-shim, the printer's only MQTT session | Fluidd `http://5.0.0.100:8095` | Moonraker API `:7126` | LAN only, no login
+- `flux-shim`/ bambu-moonraker-shim, the printer's only MQTT session | Fluidd `https://flux.knave` NPM host 22, `http://5.0.0.100:8095` | Moonraker API `:7126` | ports LAN only, tailnet through `flux.knave` | no login
 - shim source `/srv/flux/shim`, upstream `justinh-rahb/bambu-moonraker-shim` `06d922d` + local commits | vibration check default off | `/server/flux/raw` merged `push_status` + firmware modules | TLS on FTPS data, Flux drops plain data channels
+- shim OctoPrint API `/api/version` `/api/files/local` | Orca `Flux` preset: `bbl_use_printhost` 1, host type OctoPrint, `http://5.0.0.100:7126` | Upload and Print starts with `flux.sh send` defaults
+- shim Fluidd theme `/srv/flux/fluidd-theme` mounted ro, served as `config/.fluidd-theme/` | copy of solder's `atlas.svg` `custom.css` | UI settings in shim sqlite, namespace `fluidd`
 - `flux-log`/ `fluxlog.py` in the shim image | log `/srv/flux/log/flux.log` | archive `/srv/flux/log/archive/`
 - update the log: `scp fluxlog.py knave:/srv/flux/ && ssh knave 'cd /srv/flux && docker compose restart log'`
 - rebuild the shim: `cd /srv/flux/shim && docker build -t flux-shim:<sha> .` | bump both `image:` lines | `docker compose up -d`
