@@ -65,8 +65,8 @@ knave
 - `flux-shim`/ bambu-moonraker-shim, the printer's only MQTT session | Fluidd `https://flux.knave` NPM host 22, `http://5.0.0.100:8095` | Moonraker API `:7126` | ports LAN only, tailnet through `flux.knave` | no login
 - shim source `/srv/flux/shim`, upstream `justinh-rahb/bambu-moonraker-shim` `06d922d` + local commits | vibration check default off | `/server/flux/raw` merged `push_status` + firmware modules | TLS on FTPS data, Flux drops plain data channels
 - shim OctoPrint API `/api/version` `/api/files/local` | Orca `Flux` preset: `bbl_use_printhost` 1, host type OctoPrint, `http://5.0.0.100:7126` | Upload and Print starts with `flux.sh send` defaults
-- shim Fluidd theme `/srv/flux/fluidd-theme` mounted ro, served as `config/.fluidd-theme/` | copy of solder's `atlas.svg` `custom.css` | UI settings in shim sqlite, namespace `fluidd` | accent `#00AE42`
-- Fluidd build is solder's `/srv/klipper/fluidd-www` mounted ro, one version for both | shim has no `access.oneshot_token`, Fluidd's theme loader fails | `/srv/flux/nginx.conf` mounted over the image's, `:81` index.html links `custom.css` by sub_filter
+- shim Fluidd theme `/srv/flux/fluidd-theme` mounted ro, served as `config/.fluidd-theme/` | `custom.css` copy of solder's | logo `flux.svg`, F as an extruded bead, spare `flux-emblem.svg` field lines in a ring | sources `~/Projects/Assets/icons/fluidd/` | UI settings in shim sqlite, namespace `fluidd` | accent `#F2F2F4`, the white A1 mini
+- Fluidd build is solder's `/srv/klipper/fluidd-www` mounted ro, one version for both | shim answers websocket `access.oneshot_token`, Fluidd loads `custom.css` itself
 - `flux-log`/ `fluxlog.py` in the shim image | log `/srv/flux/log/flux.log` | archive `/srv/flux/log/archive/`
 - update the log: `scp fluxlog.py knave:/srv/flux/ && ssh knave 'cd /srv/flux && docker compose restart log'`
 - rebuild the shim: `cd /srv/flux/shim && docker build -t flux-shim:<sha> .` | bump both `image:` lines | `docker compose up -d`
