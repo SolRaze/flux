@@ -1,10 +1,10 @@
 flux
 
-A1 mini | LAN-only | Developer Mode | driven from OrcaSlicer on the Mac
+A1 mini | LAN-only | firmware 01.04, no Authorization Control | driven from OrcaSlicer on the Mac
 
 device
 - model N1 A1 mini | serial in pass entry `Flux` field `sn:` | IP `5.0.0.11`, no reservation yet
-- firmware `01.09.00.00` | nozzle 0.4 stainless | no AMS
+- firmware `01.04.00.00` | esp32 `01.11.33.52` | mc `00.00.29.76` | th `00.00.07.72` | nozzle 0.4 stainless | no AMS
 - toolhead USB-C cable fault, repaired | calibration passed
 - name `Flux`, set over MQTT `{"update":{"name":"Flux"}}`
 
@@ -15,11 +15,12 @@ scripts
 - `mqtt.py`/ status push, raw G-code, raw request | `python mqtt.py`, code + serial from `FLUX_CODE` `FLUX_SN`, else pass entry `Flux` line 1 + field `sn:` | `FLUX_GCODE=M115` | `FLUX_RAW='<json>'`
 - `watch.py`/ knave ARP capture of Flux traffic, restores on exit | `scp` to knave, `sudo python3 watch.py 300` | not published
 - `probe.py`/ spoofed-source ping, positive control for `watch.py` | failed its own test, no proof yet | not published
-- `flux.sh`/ `slice <model> [process.json] [filament.json]` writes `<name>.gcode.3mf` in cwd | `send <X.gcode.3mf>` FTPS upload + start, code as `mqtt.py`, no confirm | replies `success` even when a paused job blocks the start, read `gcode_state` and `subtask_name` after
+- `flux.sh`/ `slice <model> [process.json] [filament.json]` writes `<name>.gcode.3mf` in cwd | `send <X.gcode.3mf>` upload + start through the knave shim, `FLUX_SHIM` overrides `http://5.0.0.100:7126`, no confirm | vibration check, flow cali, AMS, timelapse off, bed leveling on | replies `success` even when a paused job blocks the start, read `gcode_state` and `subtask_name` after
 - `gcheck.py`/ `<X.gcode.3mf>...` no-purge and slow-motion check | fails on X below -6, filament change, travel over 200 mm/s or 2000 mm/s2, outside 180 mm | normal jobs fail it by design
 - `flatten.py`/ `kind name out [overlay]` fetches upstream BBL json, flattens `inherits`, overlays a local preset | Orca CLI cannot read packed `.opc` system presets
 - toolpath texture scripts `paths.py` `imgfill.py` `zwave.py` `forms.py` `outlines.py`/ `~/Projects/Code/toolpath`, shared with Solder, not published
 - `FLUX_DUMP=1 mqtt.py`/ full `push_status` json
+- `fluxlog.py`/ klippy-style log, polls the shim's `/server/flux/raw`, never MQTT | state, stage, layer timing, HMS, errors, stats every 60 s | job end pulls `.gcode.3mf`, cache `.bbl`, `job.json` into `archive/<name>/<sha12>/` | env `FLUX_SHIM` `BAMBU_HOST` `BAMBU_ACCESS_CODE`
 - `grab.py`/ one camera JPEG from port 6000 | `python3 grab.py out.jpg`, code as `mqtt.py` | camera unplugged, works only when refitted
 - `resume.py`/ `<X.gcode.3mf> <layer> <out> [dz] [nozzle] [bed]` restarts a job at `M73 L<layer>` on the part still on the plate | no homing, no leveling, 15 mm purge at X20 Y20, dz added to every Z | trusts the XY and Z the stopped job left, paper-check the top and XY before send
 - `plate-explode.py`/ `<X.3mf> <dir>` one OBJ per plate item + `items.json` names and bboxes
@@ -59,7 +60,21 @@ model
 jobs
 - `jobs/`/ one folder per print job, log in `jobs/README.md` | downloaded meshes, local only, not published
 
+knave
+- `/srv/flux/` | `compose.yml` project `flux` | `.env` mode 600 holds host, access code, serial | restart unless-stopped
+- `flux-shim`/ bambu-moonraker-shim, the printer's only MQTT session | Fluidd `http://5.0.0.100:8095` | Moonraker API `:7126` | LAN only, no login
+- shim source `/srv/flux/shim`, upstream `justinh-rahb/bambu-moonraker-shim` `06d922d` + local commits | vibration check default off | `/server/flux/raw` merged `push_status` + firmware modules | TLS on FTPS data, Flux drops plain data channels
+- `flux-log`/ `fluxlog.py` in the shim image | log `/srv/flux/log/flux.log` | archive `/srv/flux/log/archive/`
+- update the log: `scp fluxlog.py knave:/srv/flux/ && ssh knave 'cd /srv/flux && docker compose restart log'`
+- rebuild the shim: `cd /srv/flux/shim && docker build -t flux-shim:<sha> .` | bump both `image:` lines | `docker compose up -d`
+- `mqtt.py` opens its own short MQTT session | keep it to one-off reads and commands
+
 firmware
+- 01.04.00.00 runs here | no Developer Mode menu, none needed | MQTT and FTPS with access code
+- offline downgrade 01.09.00.00 to 01.04.00.00 accepted | zip on SD root, Settings > Firmware on the screen
+- 01.04 lacks the 01.09 power-loss recovery hang fix | 01.08.01, 01.09 external-spool fixes | 01.08 tangle-detection fix | later security fixes
+- back up: offline 01.08.01.00 first, then 01.09 | garbled screen text after 01.04 to 01.08.01, rerun the update
+- packages encrypted and signed per part | no patching, no mixing versions
 - 01.05.00.00 adds Authorization Control | Developer Mode in LAN mode turns it off
 - 01.08.00.00 checks nozzle size and hardness before a print | G-code prints default to external spool
 - 01.09.00.00 blocks calibration during a print | local queue removed
