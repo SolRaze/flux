@@ -5,7 +5,7 @@ Flux as it stands | stock A1 mini plus every fitted mod | one STL per part, worl
 renders `renders/` flux | flux-detail | flux-chains | stock | stock-detail | local only, community meshes
 
 frame
-- mm | +X printer left, toward the bed | +Y front | Z up | z 0 table | x 0 y 0 base footprint centre | same as Solder's model
+- mm | +X printer left, toward the bed | +Y front | Z up | z 0 under Flux's feet: riser deck, or the table for stock | x 0 y 0 base footprint centre | same as Solder's model
 - extents 349.6 x 305 x 365 W D H, stock | official 347 x 315 x 365
 
 pose
@@ -29,6 +29,7 @@ sources | per part, with pose note and bounds: `parts.json`
 | `../jobs/camera/` | front cover = MakerWorld 385794 X motor front cover | community |
 | `../jobs/bed-handle/` Grove3D | bed handle top + bottom | community |
 | `../jobs/cable-chain/` MakerWorld 581347 963526 899755 | side, head, bed chain: links + clips + 2 mounts each | community |
+| `../jobs/drybox/src/` MakerWorld 617618 | riser platform, cross, legs, sol's print, floor arms left out | community |
 | `assemble.py` `tube()` | side loom, head USB, head PTFE, bed cable, chained on Flux, hung free + filament off Flux | rebuilt |
 no official A1 mini CAD exists | nothing here is official or rebuilt
 1:1 per-part STEP found only for the parts above | MakerWorld and Printables searched for base, bed, box, screen, tower: replicas are covers, toys or 1:13 minis
@@ -42,7 +43,7 @@ files
 - `tools/step2parts.py`/ `<step> <out dir> [label ...]` every leaf solid to STL, 0.05 mm
 - `tools/preview.py`/ render style: `camera()` `shoot()` `frame()`, shared with `../plate-render.py`
 - `tools/pins.py`/ `<stl> [axis]` pin bosses and holes by a Hough vote on face normals | `lobe()` finds a turned mount's pin axis
-- `ref/stock-community/`/ 2266460 meshes at x2 | `ref/measured/`/ 1:1 meshes from the STEPs in `src/`, solid renamed: `Bambulab_A1_Toolhead` toolhead-a1 | `Cut008` z-top-cap | `End_cap_+_logo__Solid_` x-end-cap | `z-top-cap-588771` whole STEP compound, 4 unnamed solids, build123d `export_stl` 0.05 mm, unturned
+- `ref/riser/`/ 617618 riser, `riser.py` output, riser frame | `ref/stock-community/`/ 2266460 meshes at x2 | `ref/measured/`/ 1:1 meshes from the STEPs in `src/`, solid renamed: `Bambulab_A1_Toolhead` toolhead-a1 | `Cut008` z-top-cap | `End_cap_+_logo__Solid_` x-end-cap | `z-top-cap-588771` whole STEP compound, 4 unnamed solids, build123d `export_stl` 0.05 mm, unturned
 - `src/`/ downloads + `SHA256SUMS` | `src/printables-685475/` crude toy, unused
 
 regenerate
@@ -69,6 +70,7 @@ guesses | none measured on Flux
 - top handle foot bolted on the z column cap front with the cap screws | holder root 15 mm behind tower centre, clears the foot | XY not measured
 - chain mount seats approximate: pin on the chain's end pin, body turned by its pin axis and the chain's run | end pins and tangents read off photos
 - side chain S-bends to take up its slack at this gantry height | link counts sol's: side 12, head 16 + 1 short, bed 17 (`bed-chain-17` job) | short head link `3-3` 16.2 pitch, first at the x motor box | head chain loop shape solved, not seen
+- riser: `ref/riser/` from `../jobs/drybox/tools/riser.py` | feet on the platform deck, z 129 of the riser, so riser z -129..6.4 | deck read off the mesh | centred on the base, long side Y
 - cable diameters, the PTFE inlet on the x motor side, port spots on the community datums
 - stock cables: sag and rise read off 2051485 photos | filament from the roller hub, spool not modelled
 

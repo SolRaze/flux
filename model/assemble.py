@@ -518,6 +518,14 @@ hub = B("spool-holder-roller").mean(0)
 add("stock-filament", tube(bezier(hub, -X, pi + 12 * Z, -Z, 60, 60, 120), FIL_R, 8), group="stock-only",
     source="assemble.py tube", kind="rebuilt", note="roller hub to the inlet, spool not modelled, path guessed")
 
+# riser: sol's printed MakerWorld 617618, whole, built by jobs/drybox/tools/riser.py (writes ref/riser/), z 0 table there
+# Flux feet stand on the platform deck, so the riser hangs below this frame's z 0 by RISER_DECK
+RISER_DECK = 129.0   # platform deck under the feet, read off platform.stl | rim 133, corner lips 135.4, dowel pockets 124
+for n in ("platform", "cross", "legs"):
+    add(f"riser-{n}", trimesh.load(D / "ref" / "riser" / f"{n}.stl").apply_translation([0, 0, -RISER_DECK]),
+        group="mods", source="jobs/drybox/src = makerworld 617618, sol's print", kind="community",
+        note="stock 617618 riser, floor arms left out")
+
 if __name__ == "__main__":
     import shutil
     shutil.rmtree(OUT, ignore_errors=True)
