@@ -7,7 +7,7 @@ renders `renders/` flux | flux-detail | flux-chains | stock | stock-detail | loc
 frame
 - mm | +X printer left, toward the bed | +Y front | Z up | z 0 under Flux's feet: riser deck, or the table for stock | x 0 y 0 base footprint centre | same as Solder's model
 - stock 347 x 305 x 365 W D H, end cap to motor box, no purge arm, spool holder or cables | official 347 x 315 x 365
-- Flux whole 407.5 x 431.1 x 623.2, riser, chains and spool holder in
+- Flux whole 407.5 x 431.1 x 621.2, riser, chains and spool holder in
 
 pose
 - bed centred in Y | toolhead over plate centre | nozzle 100 mm over the plate, `NOZZLE_GAP` | chains show their run
@@ -21,7 +21,7 @@ sources | per part, with pose note and bounds: `parts.json`
 | source | parts | kind |
 |---|---|---|
 | MakerWorld 2266460, 1:2 A1 mini, scaled x2 | base, bed, tower, x motor box, beam, rails, screen, feet, purge arm | community |
-| MakerWorld 770920, A1 STEP measured on a real A1, ±0.2 mm | toolhead, one body, its front cover off on Flux | community 1:1 |
+| MakerWorld 770920, A1 STEP measured on a real A1, ±0.2 mm | toolhead, one body, its front cover and dial dome off on Flux | community 1:1 |
 | MakerWorld 588771 STEP | z top cap, stock only, off Flux | community 1:1 |
 | MakerWorld 3287063 STEP | z top cap, unused, agrees with 588771 within 0.6 mm | community 1:1 |
 | MakerWorld 452803 STEP | x beam end cap, stock | community 1:1 |
@@ -29,7 +29,7 @@ sources | per part, with pose note and bounds: `parts.json`
 | MakerWorld 1769411 spool holder | arm + roller on the tower's back, root centre z 135 `HOLDER_Z` | community, stand-in for the stock holder |
 | `../jobs/handle/` MakerWorld 2051485 | top handle, in the z top cap's place | community |
 | `../jobs/skull-cover/` MakerWorld 1637023 | skull cover, in the toolhead cover's place | community |
-| `../jobs/camera/` | front cover = MakerWorld 385794 X motor front cover | community |
+| `../jobs/camera/` | front cover = MakerWorld 385794 X motor front cover, hole cover in the camera's recess | community |
 | `../jobs/bed-handle/` Grove3D | bed handle top + bottom | community |
 | `../jobs/cable-chain/` MakerWorld 581347 963526 899755 | side, head, bed chain: links + clips + 2 mounts each | community |
 | `../jobs/drybox/src/` MakerWorld 617618 | riser platform, cross, legs, sol's print, floor arms left out | community |
@@ -39,7 +39,7 @@ no official A1 mini CAD exists | nothing here is official or rebuilt
 
 files
 - `assemble.py`/ builds every part, writes `stl/`, `parts.json`, `views.json` | placements live here, never edit an STL
-- `stl/stock/`/ stock machine | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, free cables, filament | `stl/mods/`/ fitted mods
+- `stl/stock/`/ stock machine | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, camera bump, free cables, filament | `stl/mods/`/ fitted mods
 - `render.py`/ black-on-black tiles, style from `tools/preview.py` | close-ups `head` `xmotor` `spool` `covers` `base` `xend` `side-chain` `head-chain` `bed-chain` framed in `views.json`
 - `scene.py`/ writes `Flux.blend` | collections `Stock`, `Stock/Off Flux` hidden, `Flux`
 - `tools/mw3mf.py`/ Bambu 3mf loader | `items(path, scale)` | CLI
@@ -67,7 +67,8 @@ guesses | none measured on Flux
 - every placement read off the community mesh and photos
 - base outline 202 x 305, notches 45 wide, front 55 deep, back 22 deep, feet on (±85, ±137): bottom-plate photos scaled to 202 wide, agree within ±3 mm | mesh foot pockets sit at (±80, ±131.5), photo puts the pads nearer the corners
 - screen on the base pod pocket's floor, 36.9 deg read off the base mesh
-- camera front cover centred on the x motor box front, 1 mm proud
+- camera front cover centred on the x motor box front, 1 mm proud | hole cover flush with the box's lower inner corner, 0.2 mm proud
+- head chain arch: joint angles traced from sol's front photo, `ARCH` | smallest smooth change that lands on the mounts
 - toolhead: nozzle on the community nozzle's X and Z, carriage back seated on the beam front | A1 and A1 mini share the module
 - motor box, beam and rails 45 mm outboard of the tower, `BOX_X`, from sol's top photo | end cap to box lands on the official 347
 - z top cap top held at the community cap's, keeps 365 tall | x end cap 2 mm past the beam end
