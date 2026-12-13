@@ -6,26 +6,29 @@ renders `renders/` flux | flux-detail | flux-chains | stock | stock-detail | loc
 
 frame
 - mm | +X printer left, toward the bed | +Y front | Z up | z 0 under Flux's feet: riser deck, or the table for stock | x 0 y 0 base footprint centre | same as Solder's model
-- extents 349.6 x 305 x 365 W D H, stock | official 347 x 315 x 365
+- stock 347 x 305 x 365 W D H, end cap to motor box, no purge arm, spool holder or cables | official 347 x 315 x 365
+- Flux whole 407.5 x 431.1 x 623.2, riser, chains and spool holder in
 
 pose
 - bed centred in Y | toolhead over plate centre | nozzle 100 mm over the plate, `NOZZLE_GAP` | chains show their run
 - chains: rigid links hinged pin on pin, mount pin to mount pin | joint angles solved for the smoothest bend that lands, `articulate()`
 - pins found on the meshes, `tools/pins.py` | pitch side 20.2, head 24.1, bed 16.2 | clip on every link
+- every chain starts at the mount with outer lobes, ends at the one with inner lobes: side base to box, head bracket to hood, bed to base
 - joint cap 40 deg, `BEND_MAX` | mesh stops only the floor side, near 54 | assemble prints joint range and end miss per chain
-- cables: round tubes on each chain's pin line, out to their ports | side loom, head USB + PTFE side by side, bed cable
+- cables: round tubes on each chain's pin line, out to their ports | side loom, head USB + PTFE side by side in the 9.2 mm channel, bed cable
 
 sources | per part, with pose note and bounds: `parts.json`
 | source | parts | kind |
 |---|---|---|
 | MakerWorld 2266460, 1:2 A1 mini, scaled x2 | base, bed, tower, x motor box, beam, rails, screen, feet, purge arm | community |
-| MakerWorld 770920, A1 STEP measured on a real A1, ±0.2 mm | toolhead, one body | community 1:1 |
-| MakerWorld 588771 STEP | z top cap | community 1:1 |
+| MakerWorld 770920, A1 STEP measured on a real A1, ±0.2 mm | toolhead, one body, its front cover off on Flux | community 1:1 |
+| MakerWorld 588771 STEP | z top cap, stock only, off Flux | community 1:1 |
 | MakerWorld 3287063 STEP | z top cap, unused, agrees with 588771 within 0.6 mm | community 1:1 |
 | MakerWorld 452803 STEP | x beam end cap, stock | community 1:1 |
 | `../jobs/x-end-cap/` 452803 cut | x beam end cap on Flux: no purge arm socket, no logo | community 1:1 |
-| MakerWorld 1769411 spool holder | arm + roller, stock pose on Flux too, root `HOLDER_BACK` behind the tower centre | community, stand-in for the stock holder |
-| `../jobs/handle/` MakerWorld 2051485 | top handle | community |
+| MakerWorld 1769411 spool holder | arm + roller on the tower's back, root centre z 135 `HOLDER_Z` | community, stand-in for the stock holder |
+| `../jobs/handle/` MakerWorld 2051485 | top handle, in the z top cap's place | community |
+| `../jobs/skull-cover/` MakerWorld 1637023 | skull cover, in the toolhead cover's place | community |
 | `../jobs/camera/` | front cover = MakerWorld 385794 X motor front cover | community |
 | `../jobs/bed-handle/` Grove3D | bed handle top + bottom | community |
 | `../jobs/cable-chain/` MakerWorld 581347 963526 899755 | side, head, bed chain: links + clips + 2 mounts each | community |
@@ -36,7 +39,7 @@ no official A1 mini CAD exists | nothing here is official or rebuilt
 
 files
 - `assemble.py`/ builds every part, writes `stl/`, `parts.json`, `views.json` | placements live here, never edit an STL
-- `stl/stock/`/ stock machine | `stl/stock-only/`/ off Flux: purge arm, x end cap, free cables, filament | `stl/mods/`/ fitted mods
+- `stl/stock/`/ stock machine | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, free cables, filament | `stl/mods/`/ fitted mods
 - `render.py`/ black-on-black tiles, style from `tools/preview.py` | close-ups `head` `xmotor` `spool` `covers` `base` `xend` `side-chain` `head-chain` `bed-chain` framed in `views.json`
 - `scene.py`/ writes `Flux.blend` | collections `Stock`, `Stock/Off Flux` hidden, `Flux`
 - `tools/mw3mf.py`/ Bambu 3mf loader | `items(path, scale)` | CLI
@@ -54,28 +57,35 @@ B=/Applications/Blender.app/Contents/MacOS/Blender
 V=front,back,left,right,top,iso,iso-rear,iso-left,head,xmotor,spool,covers,base,xend
 $B -b --factory-startup -P render.py -- /tmp/tiles flux stl/stock stl/mods --views $V,side-chain,head-chain,bed-chain --px 900
 $B -b --factory-startup -P render.py -- /tmp/tiles stock stl/stock stl/stock-only --views $V --px 900
+$B -b --factory-startup -P render.py -- /tmp/zones flux stl/stock stl/mods --views zones --px 1000
 $B -b --factory-startup -P scene.py
 ```
-sheets: `montage` six sides 3x2, the rest 4x2, flux chains 3x1, then `magick <sheet> -colors 96 -strip PNG8:<sheet>`
+sheets: `montage` six sides 3x2, the rest 4x2, flux chains 3x1, `renders/zones/` one 4x2 sheet per zone A-K, tile code names a fault, then `magick <sheet> -colors 96 -strip PNG8:<sheet>`
 run from a folder with no stray `.py`
 
 guesses | none measured on Flux
 - every placement read off the community mesh and photos
 - base outline 202 x 305, notches 45 wide, front 55 deep, back 22 deep, feet on (±85, ±137): bottom-plate photos scaled to 202 wide, agree within ±3 mm | mesh foot pockets sit at (±80, ±131.5), photo puts the pads nearer the corners
-- screen on the base pod slope, 38 deg read off the base mesh
+- screen on the base pod pocket's floor, 36.9 deg read off the base mesh
 - camera front cover centred on the x motor box front, 1 mm proud
 - toolhead: nozzle on the community nozzle's X and Z, carriage back seated on the beam front | A1 and A1 mini share the module
+- motor box, beam and rails 45 mm outboard of the tower, `BOX_X`, from sol's top photo | end cap to box lands on the official 347
 - z top cap top held at the community cap's, keeps 365 tall | x end cap 2 mm past the beam end
-- spool holder arm 42 deg down toward the bed, from the 2051485 front photo
-- top handle foot bolted on the z column cap front with the cap screws | holder root 15 mm behind tower centre, clears the foot | XY not measured
-- chain mount seats approximate: pin on the chain's end pin, body turned by its pin axis and the chain's run | end pins and tangents read off photos
-- side chain S-bends to take up its slack at this gantry height | link counts sol's: side 12, head 16 + 1 short, bed 17 (`bed-chain-17` job) | short head link `3-3` 16.2 pitch, first at the x motor box | head chain loop shape solved, not seen
-- riser: `ref/riser/` from `../jobs/drybox/tools/riser.py` | feet on the platform deck, z 129 of the riser, so riser z -129..6.4 | deck read off the mesh | centred on the base, long side Y
+- spool holder arm level, out to the rear and outboard | height from the two screw holes in the maker's rear photo
+- top handle plate on the tower rim, loop toward the bed | the tower mesh's centre tongue and rail top end run into it
+- bed handle ears 8 mm over the plate's front tab, threaded posts down | flush with the plate's tower side, sol's photos
+- skull cover flat back on the toolhead body front, `COVER_SEAT` | contact judged by eye, the toolhead mesh is open
+- chain mounts posed by `mount()`: print directions onto world X Y, then a seat read off sol's photos and the maker's step shots, `../jobs/cable-chain/*-assembly.jpg`
+- head chain bracket runs into the cutter lever's finger end: the real lever is hollow there, the community mesh solid
+- head chain plane turned 13 deg, its two end pins sit at different Y
+- side chain S-bends to take up its slack at this gantry height | link counts sol's: side 12, head 16 + 1 short, bed 17 (`bed-chain-17` job) | short head link `3-3` 16.2 pitch, first at the x motor box | head chain loop shape solved, arch matches sol's photo
+- riser: `ref/riser/` from `../jobs/drybox/tools/riser.py` | feet on the platform deck, z 129 of the riser, so riser z -129..6.4 | deck read off the mesh | centred on the base, long side Y | its rim lips cut 2.8 mm into the base edge, inside the base outline's ±3 mm
 - cable diameters, the PTFE inlet on the x motor side, port spots on the community datums
 - stock cables: sag and rise read off 2051485 photos | filament from the roller hub, spool not modelled
 
 not modelled
 - not printer mods: cutter handle, cutter grips, OOTP lens
+- on Flux, no mesh found: black top cover on the toolhead, black pad on the motor box top
 - not fitted on Flux: scraper `retainer.stl` + M3 nut | camera job `hole-cover.stl`
 
 licence

@@ -7,7 +7,7 @@ Reads  ref/stock-community/*.stl   stock parts, MakerWorld 2266460 at 2x, from t
                                     z-top-cap-588771.stl: the whole 588771 STEP compound, export_stl, 0.05 mm
        ../jobs/<name>/...           mod meshes as printed
 Writes stl/stock/<part>.stl         stock machine, parts the mods replace left out
-       stl/stock-only/<part>.stl    stock parts off Flux: purge arm, x end cap
+       stl/stock-only/<part>.stl    stock parts off Flux: purge arm, x end cap, z column cap, toolhead cover, free cables
        stl/mods/<part>.stl          fitted mods
        parts.json                   part, group, source, kind (official | community | rebuilt), pose note
 
@@ -23,8 +23,10 @@ import trimesh
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 from mw3mf import items
-from pins import lobe, pins
+from pins import pins
 from scipy.optimize import minimize
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 D = Path(__file__).resolve().parent
 REF = D / "ref" / "stock-community"
@@ -87,13 +89,13 @@ for i, (sx, sy) in enumerate([(85, 137), (-85, 137), (85, -137), (-85, -137)]):
 tower = add("z-column", put(load("z-axis"), ("mid", TOWER[0]), ("mid", TOWER[1]), ("min", SOCKET_FLOOR)))
 TOWER_TOP = tower.bounds[1, 2]
 TOWER_FRONT = tower.bounds[1, 1]
-# z top cap, 1:1 STEP: body 50 x 50 on the tower, screw tab and two clips hanging down, tab on the tower back.
-# The STEP has it upside down, tab on -X: ZCAP_TURN maps (x, y, z) to (y, x, -z).
+# z top cap, 1:1 STEP: body 50 x 50 on the tower, screw tab and two clips hanging down, tab on the tower front
+# over the rail, where the top handle's tab sits. The STEP has it upside down, tab on -X: ZCAP_TURN maps (x, y, z) to (-y, -x, -z).
 # Its top kept where the community cap's was, so the printer stays the official 365 tall.
-ZCAP_TURN = np.array([[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1.0]])
+ZCAP_TURN = np.array([[0, -1, 0, 0], [-1, 0, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1.0]])
 zc = trimesh.load(MEAS / "z-top-cap-588771.stl"); zc.apply_transform(ZCAP_TURN)
-add("z-column-cap", put(zc, ("mid", TOWER[0]), ("max", TOWER[1] + 25), ("max", TOWER_TOP + 6)),
-    source="makerworld 588771, 1:1 STEP")
+add("z-column-cap", put(zc, ("mid", TOWER[0]), ("min", TOWER[1] - 25), ("max", TOWER_TOP + 6)),
+    group="stock-only", source="makerworld 588771, 1:1 STEP", note="off Flux, the top handle's plate takes its place")
 add("z-rail", put(turn(load("z-axis-rail"), ("x", 90)), ("mid", TOWER[0]), ("max", TOWER_FRONT + 3), ("max", TOWER_TOP - 12)))
 
 # bed, plate at the front stop of its travel is y +90, render pose has it centred
@@ -103,7 +105,9 @@ bed = add("bed", put(turn(load("bed-base"), ("x", 180)), ("mid", RAIL_X), ("mid"
 BED_TOP = bed.bounds[1, 2]
 plate = add("plate", put(turn(load("pei-plate"), ("z", 180)), ("mid", RAIL_X), ("min", bed.bounds[0, 1]), ("min", BED_TOP)))
 PLATE_TOP = plate.bounds[1, 2]
-add("bed-rear", put(turn(load("bed-back"), ("x", 180)), ("mid", RAIL_X), ("min", bed.bounds[0, 1] - 4), ("max", BED_TOP + 2)))
+# the community piece has the cable port at the wrong end: on the printer it is beside the tower, so it is mirrored in X
+bed_back = turn(load("bed-back"), ("x", 180)); bed_back.apply_transform(np.diag([-1.0, 1, 1, 1]))
+add("bed-rear", put(bed_back, ("mid", RAIL_X), ("min", bed.bounds[0, 1] - 4), ("max", BED_TOP + 2)), note="mirrored, cable port beside the tower")
 
 # x motor box on the tower, gantry height set by the nozzle pose
 NOZZLE_GAP = 100.0      # nozzle tip above the plate in the render pose, mid travel so the chains show their run
@@ -111,6 +115,8 @@ TH_X = RAIL_X           # toolhead over the plate centre
 CORE_BACK = 10.0        # core-back slab, its boss rides the tower groove
 cb = turn(load("core-back"), ("x", 90))
 core = turn(load("a1-mini-logo-core"), ("x", 90), ("z", 180))
+BOX_X = TOWER[0] - 45.0   # motor box hangs outboard of the tower, its inner side near the tower's outer third: sol's top photo,
+                          # 41..45 mm | makes the printer the official 347 wide, end cap to box
 CYC = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])   # x->y, y->z, z->x
 
 
@@ -120,14 +126,17 @@ def cyc(m):
 
 gantry = {}   # built with the x beam centre at z 0, lifted as one below
 gantry["x-motor-core-back"] = put(cb, ("mid", TOWER[0]), ("min", TOWER_FRONT - (cb.extents[1] - CORE_BACK)), ("mid", 0))
-gantry["x-motor-box"] = core = put(core, ("mid", TOWER[0]), ("min", TOWER_FRONT + CORE_BACK), ("mid", 0))
-side = turn(load("core-side"), ("z", 90))
-gantry["x-motor-side"] = put(side, ("min", core.bounds[1, 0]), ("mid", core.bounds.mean(0)[1]), ("mid", 0))
+gantry["x-motor-box"] = core = put(core, ("mid", BOX_X), ("min", TOWER_FRONT + CORE_BACK), ("mid", 0))
+# z carriage block between the tower slab and the beam, the beam let into its front
+gantry["x-motor-side"] = put(turn(load("core-side"), ("z", 90)), ("mid", TOWER[0]), ("min", TOWER_FRONT + CORE_BACK), ("mid", 0))
 BEAM_Y = core.bounds.mean(0)[1] - 8          # beam sits a little behind the box mid depth, from photos
 beam = gantry["x-beam"] = put(turn(load("x-axis-arm"), ("z", 90)), ("min", core.bounds[1, 0] - 6), ("mid", BEAM_Y), ("mid", 0))
 xr = gantry["x-rail"] = put(turn(load("x-axis-rail"), ("z", 90)), ("min", beam.bounds[0, 0] + 14), ("min", beam.bounds[1, 1] - 3), ("mid", 0))
-gantry["x-cutter-lever"] = put(turn(load("cutter-pusher"), ("z", -90)), ("max", core.bounds[1, 0] + 12), ("mid", core.bounds.mean(0)[1] - 10), ("min", core.bounds[1, 2] - 2))
-gantry["x-motor-cable-port"] = put(load("arm-data-cable"), ("mid", core.bounds.mean(0)[0]), ("mid", core.bounds.mean(0)[1] - 15), ("min", core.bounds[1, 2] - 4))
+# cutter lever: bar rising 45 deg forward off the box top's inner corner, finger pointing at the toolhead, sol's photos
+LEVER_TURN = np.array([[0, 0, 1, 0], [0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1.0]])   # mesh: finger +Z, bar rising along +X -Y
+lever = load("cutter-pusher"); lever.apply_transform(LEVER_TURN)
+gantry["x-cutter-lever"] = lever = put(lever, ("max", core.bounds[1, 0] + 15), ("max", core.bounds[1, 1]), ("min", core.bounds[1, 2] - 1))
+gantry["x-motor-cable-port"] = put(load("arm-data-cable"), ("mid", core.bounds[1, 0] - 41), ("max", core.bounds[1, 1] - 3), ("min", core.bounds[1, 2] - 4))
 
 # toolhead on the x rail
 RAIL_FRONT = xr.bounds[1, 1]
@@ -143,7 +152,7 @@ noz = gantry["hotend"] = put(load("nozzle"), ("mid", TH_X), ("mid", thf.bounds.m
 lift = PLATE_TOP + NOZZLE_GAP - noz.bounds[0, 2]
 
 # toolhead: one 1:1 body from the A1 STEP (makerworld 770920, measured, A1 and A1 mini share the module).
-# The community toolhead pieces stay only as datums: their nozzle places it, the head chain mount reads th-back.
+# The community toolhead pieces stay only as datums: their nozzle places it.
 TH_COMMUNITY = ("th-front", "th-back", "th-cable-port", "th-coupler", "th-fan", "th-duct", "hotend")
 th_ref = {n: gantry.pop(n).bounds + [[0, 0, lift]] for n in TH_COMMUNITY}
 A1_TO_FLUX = np.array([[-1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])   # A1 STEP: +X right, Y up, +Z front
@@ -156,7 +165,31 @@ rz = xr.bounds[:, 2] + lift; v = th.vertices
 th.apply_translation([0, beam.bounds[1, 1] - v[(v[:, 2] > rz[0]) & (v[:, 2] < rz[1]), 1].min(), 0])
 for n, m in gantry.items():
     m = m.copy(); m.apply_translation([0, 0, lift]); add(n, m)
-add("toolhead", th, source="makerworld 770920 A1 STEP, 1:1 measured")
+GANTRY_TH = "makerworld 770920 A1 STEP, 1:1 measured"
+
+
+def shells(m):
+    """Face index arrays of the mesh's connected shells."""
+    e, n = m.face_adjacency, len(m.faces)
+    _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)
+    return [np.flatnonzero(lab == i) for i in range(lab.max() + 1)]
+
+
+# the STEP's front cover and its cut-off cable stub come off: the skull takes the cover's place, the cable is a tube here
+USB_PLUG_TOP = 120.4   # plug top above the nozzle tip plus 14, read off the mesh: the stub starts there
+sh = shells(th)
+COVER = min(sh, key=lambda f: np.abs(np.ptp(th.triangles[f].reshape(-1, 3), axis=0) - [53.0, 21.5, 74.0]).sum())
+tri = th.triangles_center; plug_z = th.bounds[0, 2] + 14 + USB_PLUG_TOP
+stub = (tri[:, 2] > plug_z) & (tri[:, 1] < RAIL_FRONT - 2)
+cover = th.submesh([COVER], append=True, repair=False)
+keep = ~stub; keep[COVER] = False
+th = th.submesh([np.flatnonzero(keep)], append=True, repair=False)
+add("toolhead", th, source=GANTRY_TH, note="without its front cover and cable stub")
+add("toolhead-cover", cover, group="stock-only", source=GANTRY_TH, note="off Flux, the skull cover is on")
+hub = th.triangles_center[th.triangles_center[:, 2] > th.bounds[1, 2] - 1]
+HUB = np.array([*((hub.min(0) + hub.max(0)) / 2)[:2], th.bounds[1, 2]])            # filament hub top centre
+usb = th.vertices[(th.vertices[:, 1] < RAIL_FRONT - 2) & (th.vertices[:, 2] > plug_z - 6)]
+USB_PORT = np.array([*((usb.min(0) + usb.max(0)) / 2)[:2], usb[:, 2].max()])       # toolhead USB plug top centre
 GANTRY_Z = lift
 
 # x beam end cap, 1:1 STEP: open side (STEP +Z) slid over the beam's free end, logo face out
@@ -179,10 +212,12 @@ pw.apply_translation([0, 0, lift])
 add("purge-arm", pw, group="stock-only", note="snapped on Flux, README")
 
 # base fittings
-SCREEN_TILT = -38.0   # base front pod slope, read off the base mesh: z 55 at y 98 down to z 16 at y 148
-SCREEN_Y, SCREEN_Z = 123.0, 38.0   # pod slope mid point plus half the screen thickness
-add("screen", put(turn(load("screen"), ("z", 180), ("x", SCREEN_TILT)), ("mid", -67), ("mid", SCREEN_Y), ("mid", SCREEN_Z)),
-    note="laid on the base pod slope")
+SLOPE = np.array([0, 0.6, 0.8])     # base front pod slope normal, read off the base mesh
+SCREEN_TILT = -np.degrees(np.arctan2(SLOPE[1], SLOPE[2]))
+screen = load("screen")
+SCREEN_AT = np.array([-65.0, 119.85, 29.5]) + SLOPE * screen.extents.min() / 2   # on the pod pocket's floor centre, base mesh
+add("screen", put(turn(screen, ("z", 180), ("x", SCREEN_TILT)), *(("mid", v) for v in SCREEN_AT)),
+    note="in the base pod pocket")
 
 
 # ---------------------------------------------------------------- mods
@@ -208,27 +243,28 @@ def bezier(p0, t0, p1, t1, k0, k1, n=400):
 
 
 def link_pins(link):
-    """Link centred and turned so its female pin F (outer plates) sits at -Y, male pin M at +Y, pin axis X.
-    Pins are the plate end arcs found by tools/pins.py. Returns (mesh, F, M)."""
+    """Link centred and turned so its male pin M (inner plates) sits at -Y, female pin F at +Y, pin axis X: every chain
+    starts at a mount with outer lobes and ends at one with inner lobes.
+    Pins are the plate end arcs found by tools/pins.py. Returns (mesh, M, F)."""
     l = link.copy(); l.apply_translation(-l.bounds.mean(0))
     a, b = pins(l, "x")[:2]
     f, m = (a, b) if np.ptp(a["span"]) > np.ptp(b["span"]) else (b, a)
     F, M = f["c"], m["c"]
-    if M[1] < F[1]:                                   # half turn about Z: X flips, pins stay on the X axis line
+    if F[1] < M[1]:                                   # half turn about Z: X flips, pins stay on the X axis line
         T = R(np.pi, AX["z"]); l.apply_transform(T); F, M = T[:3, :3] @ F, T[:3, :3] @ M
-    return l, F, M
+    return l, M, F
 
 
-def bend_limits(l, F, M, step=2.0):
-    """Joint stops: the next link hung on M, turned about the pin axis (+X) each way until it bites into this one.
+def bend_limits(l, A, E, step=2.0):
+    """Joint stops, start pin A, end pin E: the next link hung on E, turned about the pin axis (+X) each way until it bites into this one.
     Returns (most negative, most positive) angle in degrees, +θ turns the next link toward +Z."""
-    nxt = l.copy(); nxt.apply_translation(M - F)
+    nxt = l.copy(); nxt.apply_translation(E - A)
     base = l.intersection(nxt).volume
     lim = []
     for sgn in (-1, 1):
         th = 0.0
         while th < 90:
-            t = nxt.copy(); t.apply_transform(R(np.radians(sgn * (th + step)), AX["x"], M))
+            t = nxt.copy(); t.apply_transform(R(np.radians(sgn * (th + step)), AX["x"], E))
             if l.intersection(t).volume > base + BITE: break
             th += step
         lim.append(sgn * th)
@@ -246,6 +282,7 @@ def articulate(n, pitch, p0, t0, p1, t1, nrm, lim):
     e2 = np.cross(nrm, e1)
     pitch = np.broadcast_to(np.asarray(pitch, float), (n,))
     d = np.asarray(p1, float) - p0; goal = np.array([d @ e1, d @ e2]); phi1 = np.arctan2(t1 @ e2, t1 @ e1)
+    if phi1 < -np.pi / 2: phi1 += 2 * np.pi               # a U turn always goes about +nrm
     def end(th):
         psi = np.cumsum(th[:n]); return np.array([pitch @ np.cos(psi), pitch @ np.sin(psi)])
     cons = [{"type": "eq", "fun": lambda th: end(th) - goal}, {"type": "eq", "fun": lambda th: th.sum() - phi1}]
@@ -265,10 +302,10 @@ def articulate(n, pitch, p0, t0, p1, t1, nrm, lim):
 
 
 def chain_mesh(kinds, q, head, nrm):
-    """kinds[i] = (link mesh, F, clip mesh): link i placed F on q[i], M on q[i+1], X on nrm, its clip with it."""
+    """kinds[i] = (link mesh, A, clip mesh): link i placed start pin A on q[i], end pin on q[i+1], X on nrm, its clip with it."""
     out = []
-    for (l, F, clip), i, y in zip(kinds, range(len(head)), head):
-        T = np.eye(4); T[:3, :3] = np.c_[nrm, y, np.cross(nrm, y)]; T[:3, 3] = q[i] - T[:3, :3] @ F
+    for (l, A, clip), i, y in zip(kinds, range(len(head)), head):
+        T = np.eye(4); T[:3, :3] = np.c_[nrm, y, np.cross(nrm, y)]; T[:3, 3] = q[i] - T[:3, :3] @ A
         m = l.copy(); m.apply_transform(T); out.append(m)
         c = clip.copy(); c.apply_transform(T); out.append(c)
     return trimesh.util.concatenate(out)
@@ -310,7 +347,6 @@ def route(*legs, n=60):
 
 MW = "makerworld {} | sol's job file"
 box, side, beamb = B("x-motor-box"), B("x-motor-side"), B("x-beam")
-thb_b = th_ref["th-back"]
 
 # camera covers: the camera module is out. front-cover is the X motor front cover without the camera window
 # (same mesh as MakerWorld 385794), clipped onto the box's front face. The job's hole-cover is not fitted on Flux.
@@ -320,52 +356,63 @@ fc = put(fc, ("mid", box.mean(0)[0]), ("max", box[1, 1] + FC_PROUD), ("mid", box
 add("camera-front-cover", fc, group="mods", source="jobs/camera/out/front-cover.stl = makerworld 385794", kind="community",
     note="X motor box front face, centred")
 
-CAP_TOP = B("z-column-cap")[1, 2]
-arm = obb(mesh_of(SPOOL_SRC, "spool-holder-bambu-v2-1-stl"))
-arm = turn(arm, ("y", 90))                     # long side along X
-roller = obb(mesh_of(SPOOL_SRC, "spool-holder-bambu-v2-2-stl"))
-roller = turn(roller, ("x", 90))               # roller axis along Y
+# skull cover, MakerWorld 1637023: in the front cover's place, teeth down, the extruder dial in its right eye.
+# Printed teeth up, face +Y: half turn about Y
+cb_ = cover.bounds
+COVER_SEAT = 15.0   # toolhead body front behind the cover, from the cover's back edge, STEP
+sk = turn(mesh_of(JOBS / "skull-cover/src/skull.3mf", "klkl-stl"), ("y", 180))
+SKULL_BACK = np.median(sk.triangles_center[sk.face_normals[:, 1] < -0.999, 1])     # flat back, clips stand behind it
+sk.apply_translation([cb_.mean(0)[0] - sk.bounds.mean(0)[0], cb_[0, 1] + COVER_SEAT - SKULL_BACK, cb_[1, 2] - sk.bounds[1, 2]])
+add("skull-cover", sk, group="mods", source="jobs/skull-cover/src/skull.3mf, makerworld 1637023", kind="community",
+    note="toolhead front, flat back on the body front")
 
-
-SPOOL_TILT = 42.0   # arm falls toward the bed side, 2051485 front photo: root 40 mm under the loop top, hub 60 mm lower
-
-
-def holder(x0, y0, z0):
-    """Arm's top, tower-side end at x0 z0, mid depth y0; hub end down toward +X, roller on the hub."""
-    a = arm.copy(); lo, hi = a.bounds
-    hub = np.array([hi[0] - 15, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2])
-    r = put(roller, ("mid", hub[0]), ("min", hi[1] - 10), ("mid", hub[2]))
-    T = R(np.radians(SPOOL_TILT), AX["y"], hub)
-    a.apply_transform(T); r.apply_transform(T)
-    d = np.array([x0 - a.bounds[0, 0], y0 - a.bounds.mean(0)[1], z0 - a.bounds[1, 2]])
-    a.apply_translation(d); r.apply_translation(d)
-    return a, r
-
-
-HOLDER_BACK = 15.0   # holder root behind the tower centre, clear of the top handle foot on the cap front, guessed
+# spool holder on the tower's back, arm out to the rear leaning outboard, roller across X | printed lying down:
+# root face normal ROOT_N, hub cup opening CUP_N
+ROOT_N, CUP_N = np.array([0.75, -0.433, 0.5]), np.array([-0.433, 0.25, 0.866])
+HOLDER_Z = 135.0   # root centre, from the two screw holes in the maker's rear photo, 123 and 146
 SPOOL = "makerworld 1769411, stand-in for the stock holder"
-a, r = holder(TOWER[0] - 10, TOWER[1] - HOLDER_BACK, CAP_TOP + 15)
-add("spool-holder-arm", a, source=SPOOL, kind="community", note="stock pose on the tower top, on Flux too")
-add("spool-holder-roller", r, source=SPOOL, kind="community", note="stock pose")
+arm = mesh_of(SPOOL_SRC, "spool-holder-bambu-v2-1-stl"); roller = mesh_of(SPOOL_SRC, "spool-holder-bambu-v2-2-stl")
 
-# top handle, MakerWorld 2051485: tab plate on the tower top, loop rising over the tower front edge and out to the
-# printer's left. Foot bolted on the z column cap's front with the cap's screws (sol), spool holder root behind it,
-# HOLDER_BACK. XY guessed, not measured.
-HANDLE_TURN = np.array([[-1, 0, 0, 0], [0, 0, -1, 0], [0, -1, 0, 0], [0, 0, 0, 1.0]])  # x->-x, y->-z, z->-y
-h = trimesh.load(JOBS / "handle/handle.stl"); c = h.bounds.mean(0)
-h.apply_translation(-c); h.apply_transform(HANDLE_TURN)
-h = put(h, ("min", TOWER[0] - 22), ("max", TOWER[1] + 30), ("min", CAP_TOP))
+
+def oriented(m, x, y):
+    """Mesh with its own directions x and y turned onto world X and Y, bbox centred on the origin."""
+    x = np.asarray(x, float); x = x / np.linalg.norm(x)
+    y = np.asarray(y, float); y = y - y.dot(x) * x; y /= np.linalg.norm(y)
+    T = np.eye(4); T[:3, :3] = np.c_[x, y, np.cross(x, y)].T
+    m = m.copy(); m.apply_transform(T); m.apply_translation(-m.bounds.mean(0)); return m
+
+
+a = oriented(arm, -CUP_N, ROOT_N)
+root = a.vertices[a.vertices[:, 1] > a.bounds[1, 1] - 0.5]
+a.apply_translation([TOWER[0] - (root[:, 0].min() + root[:, 0].max()) / 2, B("z-column")[0, 1] - a.bounds[1, 1],
+                     HOLDER_Z - (root[:, 2].min() + root[:, 2].max()) / 2])
+rim = a.vertices[a.vertices[:, 0] < a.bounds[0, 0] + 0.3]                          # cup rim, roller end sits in it
+r = put(oriented(roller, [0, 0, 1], [1, 0, 0]), ("max", a.bounds[0, 0] + 3),
+        ("mid", (rim[:, 1].min() + rim[:, 1].max()) / 2), ("mid", (rim[:, 2].min() + rim[:, 2].max()) / 2))
+add("spool-holder-arm", a, source=SPOOL, kind="community", note="root on the tower's back, height from photos")
+add("spool-holder-roller", r, source=SPOOL, kind="community", note="in the arm's cup")
+
+# top handle, MakerWorld 2051485: its plate replaces the z column cap, tab down the tower front over the rail's top end,
+# loop rising off the tower front, long side to the printer's left. Printed face down: x stays, y is up, z is back.
+HANDLE_TURN = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])
+TONGUE = 9.0          # the tower mesh ends in a centre tongue, its rim this far lower, the plate sits on the rim
+HANDLE_TAB = 8.0      # tab below the plate's underside, read off the mesh
+h = trimesh.load(JOBS / "handle/handle.stl"); h.apply_transform(HANDLE_TURN)
+h = put(h, ("min", TOWER[0] - 25), ("min", TOWER[1] - 25), ("min", TOWER_TOP - TONGUE - HANDLE_TAB))
 add("top-handle", h, group="mods", source="jobs/handle/handle.stl, " + MW.format(2051485), kind="community",
-    note="plate on the z column cap, cap screws, XY guessed")
+    note="plate on the tower top in the z cap's place")
 
-# bed handle, Grove3D, MakerWorld 1127187 line: two shells clamp the plate's front tab
+# bed handle, Grove3D, MakerWorld 1127187 line: two shells clamp the plate's front tab,
+# the top shell's threaded posts down into the bottom shell's holes
 PB = B("plate")
+SHELL = 3.2        # top shell without its posts, read off the mesh
+EARS = 8.0         # the ears reach this far over the plate, its edge then stops at the posts
 for n, dz in (("handle-r2-stl", -1), ("handle-2-r2-stl", 1)):
     m = mesh_of(JOBS / "bed-handle/bed-handle.3mf", n)
-    m = turn(m, ("z", 90))                     # long side across X
-    z = ("min", PB[1, 2]) if dz > 0 else ("max", PB[0, 2])
-    add(f"bed-handle-{'top' if dz > 0 else 'bottom'}", put(m, ("mid", RAIL_X), ("max", PB[1, 1] + 22), z),
-        group="mods", source="jobs/bed-handle/bed-handle.3mf (Grove3D)", kind="community", note="clamped on the plate front")
+    m = turn(m, ("z", -90), *([("y", 180)] if dz > 0 else []))     # long side across X, top shell printed posts up
+    z = ("max", PB[1, 2] + SHELL) if dz > 0 else ("max", PB[0, 2])
+    add(f"bed-handle-{'top' if dz > 0 else 'bottom'}", put(m, ("min", PB[0, 0]), ("min", PB[1, 1] - EARS), z),
+        group="mods", source="jobs/bed-handle/bed-handle.3mf (Grove3D)", kind="community", note="ears clamped on the plate's front tab, flush with the plate's tower side, photos")
 
 
 # cable chains: mount pin to mount pin, rigid links hinged on their pins, solved for the smoothest bend that lands.
@@ -373,16 +420,12 @@ for n, dz in (("handle-r2-stl", -1), ("handle-2-r2-stl", 1)):
 BEND_MAX = 40.0    # deg per joint, cap on the mesh stops: the links stop the floor side near 54, the open side never, guess
 
 
-def mount_pose(m, r, deg, leave, nrm, pin_at, flip=False):
-    """Mount turned so its lobe pin axis lies on nrm and the chain leaves its pin along `leave`, pin moved to pin_at.
-    r, deg: lobe radius and print-frame axis angle range for tools/pins.py lobe(). flip: pin axis onto -nrm."""
-    a, c, _, _ = lobe(m, r, deg, 0.5)
-    lv = c - m.centroid; lv -= lv.dot(a) * a; lv /= np.linalg.norm(lv)
-    n_w = -np.asarray(nrm, float) if flip else np.asarray(nrm, float)
-    t = np.asarray(leave, float); t -= t.dot(n_w) * n_w; t /= np.linalg.norm(t)
-    L = np.c_[a, lv, np.cross(a, lv)]; W = np.c_[n_w, t, np.cross(n_w, t)]
-    T = np.eye(4); T[:3, :3] = W @ L.T; T[:3, 3] = np.asarray(pin_at, float) - T[:3, :3] @ c
-    m = m.copy(); m.apply_transform(T); return m
+def mount(job, name, x, y, axis, at, pin=None):
+    """Mount turned so its print-frame directions x, y face world X, Y, then put() at `at`. axis: world axis of its hinge pin.
+    Returns (name, mesh, pin centre). pin: centre off the bbox centre, for a mount whose lobes pins() cannot see."""
+    m = oriented(mesh_of(JOBS / f"cable-chain/{job}.3mf", name), x, y)
+    c = np.asarray(pin if pin is not None else pins(m, axis)[0]["c"], float)
+    p = put(m, *at); return name, p, c + p.bounds.mean(0)
 
 
 def clip_on(l, clip):
@@ -396,65 +439,84 @@ def clip_on(l, clip):
 CHAINS = {}   # tag -> (pins, pin axis): the cables follow them
 
 
-def chain_job(job, link_name, clip_name, tag, nrm, start, end, count, short=None):
-    """start, end: (mount name, lobe r, lobe deg range, pin point, tangent the chain runs along there, flip).
-    count: links on Flux, counted by sol. short: (link name, clip name), one shorter link first, at the start mount."""
+def chain_job(job, link_name, clip_name, tag, nrm, start, end, t0, t1, count, short=None):
+    """start, end: mount() results. t0, t1: directions the chain runs along at each. nrm: bend plane normal, turned about
+    Z so both pins lie in the plane. count: links on Flux, counted by sol. short: (link, clip), one shorter link at the start."""
     src = JOBS / f"cable-chain/{job}.3mf"
-    l, F, M = link_pins(mesh_of(src, link_name)); pitch = np.linalg.norm(M - F)
-    kinds = [(l, F, clip_on(l, mesh_of(src, clip_name)))] * count
+    l, A, E = link_pins(mesh_of(src, link_name)); pitch = np.linalg.norm(E - A)
+    kinds = [(l, A, clip_on(l, mesh_of(src, clip_name)))] * count
     pitches = [pitch] * count
     if short:
-        ls, Fs, Ms = link_pins(mesh_of(src, short[0]))
-        kinds.insert(0, (ls, Fs, clip_on(ls, mesh_of(src, short[1])))); pitches.insert(0, np.linalg.norm(Ms - Fs))
-    nrm = np.asarray(nrm, float)
-    p0, t0, p1, t1 = np.asarray(start[3], float), np.asarray(start[4], float), np.asarray(end[3], float), np.asarray(end[4], float)
-    p1 = p1 - (p1 - p0).dot(nrm) * nrm                     # both pins in one bend plane
-    lo, hi = bend_limits(l, F, M)
+        ls, As, Es = link_pins(mesh_of(src, short[0]))
+        kinds.insert(0, (ls, As, clip_on(ls, mesh_of(src, short[1])))); pitches.insert(0, np.linalg.norm(Es - As))
+    p0, p1 = start[2], end[2]; t0, t1 = np.asarray(t0, float), np.asarray(t1, float)
+    d = (p1 - p0) * [1, 1, 0]; side = np.cross([0, 0, 1], d); side /= np.linalg.norm(side)
+    nrm = side * np.sign(side.dot(nrm))
+    twist = np.degrees(np.arccos(np.clip(np.abs(nrm).max(), 0, 1)))                # links turn this much on the end pins
+    lo, hi = bend_limits(l, A, E)
     lim = (max(lo, -BEND_MAX), min(hi, BEND_MAX))
     q, head, th, miss = articulate(len(kinds), pitches, p0, t0, p1, t1, nrm, lim)
     links = chain_mesh(kinds, q, head, nrm)
     count = f"{count}" + (" + 1 short" if short else "")
     add(f"{tag}-links", links, group="mods", source=f"jobs/cable-chain/{job}.3mf", kind="community",
         note=f"{count} links + clips, pitch {pitch:.1f} off the pins, joints {th.min():.0f}..{th.max():.0f} deg, miss {miss:.1f} mm")
-    for (n, r, deg, at, tan, flip), leave in ((start, t0), (end, -t1)):
-        m = mount_pose(mesh_of(src, n), r, deg, leave, nrm, p0 if at is start[3] else p1, flip)
+    for n, m, _ in (start, end):
         add(f"{tag}-{n.replace('-stl', '')}", m, group="mods", source=f"jobs/cable-chain/{job}.3mf",
-            kind="community", note="pin on the chain's end pin, seat on the printer approximate")
+            kind="community", note="pose from sol's photos and the maker's step shots, seat approximate")
     CHAINS[tag] = (q, nrm)
-    print(f"{tag}: {count} links pitch {pitch:.2f} | joints {th.min():.1f}..{th.max():.1f} deg | miss {miss:.2f} mm")
+    print(f"{tag}: {count} links pitch {pitch:.2f} | joints {th.min():.1f}..{th.max():.1f} deg | twist {twist:.1f} deg | miss {miss:.2f} mm")
 
 
-# side chain: base right side under the tower up to the x motor box underside, bend in the XZ plane
-x_out = box[0, 0] - 14
-p0 = [x_out, TOWER[1] + 10, BASE_TOP - 5]
-p1 = [x_out + 8, TOWER[1] + 10, box[0, 2] - 18]
-chain_job("side-chain", "a1-chain-stl", "a1-chain-clip-stl", "side-chain", [0, 1, 0],
-          ("rv03-bottom-mount-v03-3-stl", 5.8, (30, 60), p0, [0, 0, 1], False),
-          ("rv03-top-mount-v05-1-stl", 6.0, (-10, 10), p1, [0, 0, 1], False), 12)
+UP, BASE = np.array([0, 0, 1.0]), B("base")
+# side chain, outboard of the base, bend in the YZ plane: screwed to the base underside behind the ports, up to a plug
+# through the x motor box floor beside its outer wall
+FLANGE = 9.5      # bottom mount's screw strip, under the base edge
+bot = mount("side-chain", "rv03-bottom-mount-v03-3-stl", [-1, -1, 0], [1, -1, 0], "x",
+            (("max", BASE[0, 0] + FLANGE), ("mid", -85), ("min", base_z0)), pin=(-13.3, -4.7, 11.2))
+PLUG = 15.2       # top mount's plug above its body, the body stays under the box floor
+top = mount("side-chain", "rv03-top-mount-v05-1-stl", [1, 0, 0], [0, 0, 1], "x",
+            (("mid", bot[2][0]), ("mid", -3), ("max", box[0, 2] + PLUG)))
+chain_job("side-chain", "a1-chain-stl", "a1-chain-clip-stl", "side-chain", [-1, 0, 0], bot, top, UP, UP, 12)
 
-# head chain: L seen from the front, IMG_3952: up out of the open x motor box top, bent over to run flat at the
-# toolhead top's height into the toolhead mount. 16 links + 1 short, sol's count | the short one is the shortest, 3-3, first at the box.
-q0 = [box.mean(0)[0], box.mean(0)[1] - 5, box[1, 2] - 10]
-q1 = [thb_b.mean(0)[0], box.mean(0)[1] - 5, thb_b[1, 2] + 15]
+# head chain: bracket round the cutter lever, up, over in an arch and down onto the hood on the toolhead's filament hub.
+# 16 links + 1 short, sol's count | the short one is the shortest, 3-3, first at the bracket
+LN, LB = np.array([-0.62, -0.22, 0.75]), np.array([-0.27, -0.84, -0.46])   # bracket print frame: channel plate, channel walls
+LB_MID, LN_IN = -153.8, -105.2     # mid of the channel walls along LB, plate's lever side along LN, read off the mesh
+raw = mesh_of(JOBS / "cable-chain/head-chain.3mf", "top-test-fit-mount-8-p1-stl")
+LN /= np.linalg.norm(LN); LB -= LB.dot(LN) * LN; LB /= np.linalg.norm(LB); LE = np.cross(LN, LB)
+lv_b = B("x-cutter-lever"); foot = lever.vertices[lever.vertices[:, 2] < lever.bounds[0, 2] + 0.5]
+W = np.c_[LN, LB + LE, LE - LB] @ np.diag([1, 2 ** -0.5, 2 ** -0.5])              # columns: print directions of world X Y Z
+lo_w = (raw.vertices @ W).min(0); mid_w = (raw.bounds[0] * 0 + (lo_w + (raw.vertices @ W).max(0)) / 2)
+# walls' mid plane in world: (y - z) / sqrt2 = LB_MID | lever bar's mid plane: the foot's middle at the box top
+foot_y = (foot[:, 1].min() + foot[:, 1].max()) / 2
+br_z = lv_b[0, 2] + 1
+br_y = foot_y - (lo_w[2] + LB_MID * 2 ** 0.5 - mid_w[1])
+bracket = mount("head-chain", "top-test-fit-mount-8-p1-stl", LN, LB + LE, "y",
+                (("mid", lv_b[0, 0] - (LN_IN - mid_w[0])), ("mid", br_y), ("min", br_z)))
+HOOD_OVER = 12.0  # hood pushed this far down over the hub, its straight bore
+hood = mount("head-chain", "print-head-test-6-stl", [1, 1, 0], [-1, 1, 0], "y",
+             (("mid", HUB[0]), ("mid", HUB[1]), ("min", HUB[2] - HOOD_OVER)))
 chain_job("head-chain", "chain-v2-test-3-3-8-stl", "chain-v2-clip-test-3-3-8-stl", "head-chain", [0, 1, 0],
-          ("top-test-fit-mount-8-p1-stl", 3.9, (0, 40), q0, [0, 0, 1], False),
-          ("print-head-test-6-stl", 3.9, (120, 150), q1, [1, 0, 0], False), 16,
-          short=("chain-v2-test-3-3-stl", "chain-v2-clip-test-3-3-stl"))
+          bracket, hood, UP, -UP, 16, short=("chain-v2-test-3-3-stl", "chain-v2-clip-test-3-3-stl"))
 
-# bed chain: bed rear underside back, then a U loop down to the base rear, bend in the YZ plane
-BB = B("bed")
-r0 = [RAIL_X + 30, BB[0, 1] + 10, BB[0, 2] - 6]
-r1 = [RAIL_X + 30, B("base")[0, 1] + 20, base_z0 + 18]
-chain_job("bed-chain-17", "chain-test-1-stl", "chain-clip-test-3-stl", "bed-chain", [1, 0, 0],
-          ("bed-mount-tet-4-stl", 6.0, (-10, 10), r0, [0, -1, 0], False),
-          ("base-mount-test-1-stl", 6.0, (-10, 10), r1, [0, 1, 0], False), 17)
+# bed chain, beside the tower: bed cable port back, then a U loop down to the base's rear notch, bend in the YZ plane
+TILT = np.array([0, -0.97, 0.25])  # bed mount prints tipped 14.5 deg, its screw tabs lie flat under the port
+BR = parts["bed-rear"][0]
+port = BR.vertices[BR.vertices[:, 1] < BR.bounds[0, 1] + 0.5]; PORT_X = (port[:, 0].min() + port[:, 0].max()) / 2
+PORT_BACK, PORT_UNDER = BR.bounds[0, 1] + 10.1, BR.bounds[0, 2] + 2.0   # port box's rear face and underside, read off the mesh
+NOTCH_Y = -133.0                   # base rear notch floor, read off the base mesh
+bm = mount("bed-chain-17", "bed-mount-tet-4-stl", [-1, 0, 0], TILT, "x",
+           (("mid", PORT_X), ("mid", PORT_BACK - 2.1), ("mid", PORT_UNDER + 5.8)))     # shoulder and tabs off its bbox centre
+bb = mount("bed-chain-17", "base-mount-test-1-stl", [1, 0, 0], [0, 1, 0], "x",
+           (("mid", PORT_X), ("max", NOTCH_Y + 8), ("min", base_z0 + 1)))
+chain_job("bed-chain-17", "chain-test-1-stl", "chain-clip-test-3-stl", "bed-chain", [1, 0, 0], bm, bb, [0, -0.97, 0.25], [0, 1, 0], 17)
 
 # cables: round tubes through the chains on the pin line, out to their ports | diameters and port spots guessed
 SIDE_CABLE_R = 5.0   # braided sleeve over the gantry loom, side chain photo
 USB_R = 2.5          # toolhead USB cable
 PTFE_R = 2.0         # 4 mm OD tube, x motor side inlet to the toolhead
 BED_CABLE_R = 3.0    # bed cable
-LANE = 3.5           # head chain carries USB and PTFE side by side, this far either side of the chain middle
+USB_LANE, PTFE_LANE = PTFE_R, -USB_R   # side by side in the head chain, centred: the channel is 9.2 wide
 
 
 def smooth(q, k=3):
@@ -479,16 +541,17 @@ def cable(name, path, r, note):
 
 Z = np.array([0, 0, 1.0])
 q, _ = CHAINS["side-chain"]
-cable("side-chain-cable", np.vstack([q[0] - 25 * Z, through("side-chain"), q[-1] + 20 * Z]), SIDE_CABLE_R,
+SIDE_END = [np.array([BASE[0, 0] + 8, q[0][1], base_z0 + 8]), q[0] - 14 * Z]          # in under the base edge, up the mount
+cable("side-chain-cable", np.vstack([*SIDE_END, through("side-chain"), q[-1] + 25 * Z]), SIDE_CABLE_R,
       "gantry loom, base to x motor box, through the side chain")
 
-hp = top_of(B("x-motor-cable-port")); tp = top_of(th_ref["th-cable-port"])
+hp = top_of(B("x-motor-cable-port")); tp = USB_PORT
 qh, _ = CHAINS["head-chain"]
 leg = lambda a, d: np.array([a, a + d])
-cable("head-usb", route(leg(hp, 12 * Z), through("head-chain", LANE), leg(tp + 12 * Z, -12 * Z)), USB_R,
+cable("head-usb", route(leg(hp, 12 * Z), through("head-chain", USB_LANE), leg(tp + 12 * Z, -12 * Z)), USB_R,
       "x motor box port to toolhead port, through the head chain")
-pi, pc = top_of(B("x-motor-side")), top_of(th_ref["th-coupler"])
-cable("head-ptfe", route(leg(pi, 12 * Z), through("head-chain", -LANE), leg(pc + 12 * Z, -12 * Z)), PTFE_R,
+pi, pc = np.array([box[0, 0] + 4, box[1, 1] - 30, box[1, 2] - 2]), HUB   # inlet on the box's outer side, top
+cable("head-ptfe", route(leg(pi, 12 * Z), through("head-chain", PTFE_LANE), leg(pc + 2 * Z, -2 * Z)), PTFE_R,
       "x motor side inlet to toolhead coupler, through the head chain, inlet spot guessed")
 
 qb, _ = CHAINS["bed-chain"]
@@ -508,7 +571,7 @@ def free(name, a, ta, b, tb, k, r, note):
 X = np.array([1.0, 0, 0])
 free("stock-head-usb", tp, Z, hp, -Z, 140, USB_R, "toolhead port arching up and over into the x motor box top")
 free("stock-head-ptfe", pc, Z, pi, -Z, 170, PTFE_R, "toolhead coupler arching over to the x motor side inlet")
-free("stock-side-cable", q[-1] + 20 * Z, -Z - X, q[0] - 25 * Z, -Z, 120, SIDE_CABLE_R,
+free("stock-side-cable", q[-1] + 20 * Z, -Z - X, SIDE_END[0], X, 120, SIDE_CABLE_R,
      "x motor box down to the base, hanging out past the tower")
 free("stock-bed-cable", qb[0] + 20 * Y, -Y, qb[-1] + 20 * Y, Y, 90, BED_CABLE_R, "bed to base rear, free U loop")
 
