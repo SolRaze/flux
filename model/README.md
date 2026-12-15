@@ -39,6 +39,7 @@ no official A1 mini CAD exists | nothing here is official or rebuilt
 
 files
 - `assemble.py`/ builds every part, writes `stl/`, `parts.json`, `views.json` | placements live here, never edit an STL
+- `tools/seat.py`/ pockets and clip check | every build cuts each part by the ones before it in `ORDER`, then lists pairs that share volume, exit 1 on any | toolhead is an open mesh: cut by boxes, checked by surface samples, patches under 1 mm2 can slip
 - `stl/stock/`/ stock machine | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, camera bump, free cables, filament | `stl/mods/`/ fitted mods
 - `render.py`/ black-on-black tiles, style from `tools/preview.py` | close-ups `head` `xmotor` `spool` `covers` `base` `xend` `side-chain` `head-chain` `bed-chain` framed in `views.json`
 - `scene.py`/ writes `Flux.blend` | collections `Stock`, `Stock/Off Flux` hidden, `Flux`
@@ -56,7 +57,7 @@ cd ~/Projects/Devices/flux/model
 B=/Applications/Blender.app/Contents/MacOS/Blender
 V=front,back,left,right,top,iso,iso-rear,iso-left,head,xmotor,spool,covers,base,xend
 $B -b --factory-startup -P render.py -- /tmp/tiles flux stl/stock stl/mods --views $V,side-chain,head-chain,bed-chain --px 900
-$B -b --factory-startup -P render.py -- /tmp/tiles stock stl/stock stl/stock-only --views $V --px 900
+$B -b --factory-startup -P render.py -- /tmp/tiles stock stl/stock-bare stl/stock-only --views $V --px 900
 $B -b --factory-startup -P render.py -- /tmp/zones flux stl/stock stl/mods --views zones --px 1000
 $B -b --factory-startup -P scene.py
 ```

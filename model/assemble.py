@@ -6,7 +6,8 @@ Reads  ref/stock-community/*.stl   stock parts, MakerWorld 2266460 at 2x, from t
        ref/measured/*.stl           1:1 parts from STEP, tools/step2parts.py: toolhead (770920), x beam end cap (452803)
                                     z-top-cap-588771.stl: the whole 588771 STEP compound, export_stl, 0.05 mm
        ../jobs/<name>/...           mod meshes as printed
-Writes stl/stock/<part>.stl         stock machine, parts the mods replace left out
+Writes stl/stock/<part>.stl         stock machine, parts the mods replace left out, pockets cut where Flux's parts seat
+       stl/stock-bare/<part>.stl    same parts without the mods' pockets, for the stock renders
        stl/stock-only/<part>.stl    stock parts off Flux: purge arm, x end cap, z column cap, toolhead cover, free cables
        stl/mods/<part>.stl          fitted mods
        parts.json                   part, group, source, kind (official | community | rebuilt), pose note
@@ -27,6 +28,7 @@ from pins import pins
 from scipy.optimize import minimize
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from seat import clashes, mesh, outside, seat, solid
 
 D = Path(__file__).resolve().parent
 REF = D / "ref" / "stock-community"
@@ -68,6 +70,9 @@ def put(m, x=None, y=None, z=None):
 
 EXTRA_VIEWS = {}   # close-ups the mod section adds
 parts = {}   # name -> (mesh, group, source, kind, note)
+
+
+B = lambda n: parts[n][0].bounds
 
 
 def add(name, m, group="stock", source="makerworld 2266460 x2", kind="community", note=""):
@@ -135,8 +140,19 @@ xr = gantry["x-rail"] = put(turn(load("x-axis-rail"), ("z", 90)), ("min", beam.b
 # cutter lever: bar rising 45 deg forward off the box top's inner corner, finger pointing at the toolhead, sol's photos
 LEVER_TURN = np.array([[0, 0, 1, 0], [0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1.0]])   # mesh: finger +Z, bar rising along +X -Y
 lever = load("cutter-pusher"); lever.apply_transform(LEVER_TURN)
-gantry["x-cutter-lever"] = lever = put(lever, ("max", core.bounds[1, 0] + 15), ("max", core.bounds[1, 1]), ("min", core.bounds[1, 2] - 1))
-gantry["x-motor-cable-port"] = put(load("arm-data-cable"), ("mid", core.bounds[1, 0] - 41), ("max", core.bounds[1, 1] - 3), ("min", core.bounds[1, 2] - 4))
+lever = put(lever, ("max", core.bounds[1, 0] + 15), ("max", core.bounds[1, 1]), ("min", core.bounds[1, 2] - 1))
+lever_foot = lever.vertices[lever.vertices[:, 2] < lever.bounds[0, 2] + 0.5]      # community bar's foot, the bracket is placed by it
+# the community bar is 8.5 thick, the bracket's channel takes 12.7 and its peg sits 3 further out in the finger:
+# the bar grows across its 45 deg slope, the finger along Y
+LEVER_GROW = (-0.35, 2.5)    # Y shift of the two faces, Z shift the opposite | 0.15 short of the channel walls
+FINGER_OUT = 3.0
+bar = solid(lever); fin = bar.trim_by_plane([0, 1, 0], lever.bounds[1, 1] - 8)
+sweep = lambda m, *ds: sum((m.translate([0, *d]) for d in ds[1:]), m.translate([0, *ds[0]]))
+steps = np.linspace(*LEVER_GROW, 30)
+bar = sweep(bar, *((d, -d) for d in steps)) + sweep(fin, *((d + FINGER_OUT * k, -d) for d in steps for k in (0.5, 1)))
+lever = mesh(bar.simplify(0.05))
+gantry["x-cutter-lever"] = lever
+gantry["x-motor-cable-port"] = put(load("arm-data-cable"), ("mid", core.bounds[1, 0] - 41), ("max", core.bounds[1, 1] - 8), ("min", core.bounds[1, 2] - 4))
 
 
 def camera_off(m, y_clean=20.0):
@@ -206,6 +222,8 @@ cover = th.submesh([np.r_[COVER, DOME]], append=True, repair=False)
 keep = ~stub; keep[COVER] = keep[DOME] = False
 th = th.submesh([np.flatnonzero(keep)], append=True, repair=False)
 th_cover_b = th_all.triangles[COVER].reshape(-1, 3); th_cover_b = np.array([th_cover_b.min(0), th_cover_b.max(0)])
+# an open mesh: what runs into the beam and the rail is cut off here, seat() needs solids
+for n in ("x-beam", "x-rail"): th = outside(th, B(n))
 add("toolhead", th, source=GANTRY_TH, note="without its front cover, dial dome and cable stub")
 add("toolhead-cover", cover, group="stock-only", source=GANTRY_TH, note="off Flux, the skull cover is on")
 hub = th.triangles_center[th.triangles_center[:, 2] > th.bounds[1, 2] - 1]
@@ -244,7 +262,6 @@ add("screen", put(turn(screen, ("z", 180), ("x", SCREEN_TILT)), *(("mid", v) for
 
 # ---------------------------------------------------------------- mods
 SPOOL_SRC = D / "src" / "makerworld-1769411" / "spool-holder.3mf"
-B = lambda n: parts[n][0].bounds
 
 
 def mesh_of(src, name):
@@ -330,7 +347,9 @@ def chain_mesh(kinds, q, head, nrm):
         T = np.eye(4); T[:3, :3] = np.c_[nrm, y, np.cross(nrm, y)]; T[:3, 3] = q[i] - T[:3, :3] @ A
         m = l.copy(); m.apply_transform(T); out.append(m)
         c = clip.copy(); c.apply_transform(T); out.append(c)
-    return trimesh.util.concatenate(out)
+    out = [solid(m) for m in out]
+    cut, _ = seat(dict(enumerate(out)), range(len(out)))          # each link and clip gives way to the ones before it
+    return trimesh.util.concatenate([mesh(m) for m in cut.values()])
 
 
 def tube(path, r, sides=12):
@@ -390,12 +409,17 @@ add("camera-hole-cover", hc, group="mods", source="jobs/camera/out/hole-cover.st
 # skull cover, MakerWorld 1637023: in the front cover's place, teeth down, the extruder dial in its right eye.
 # Printed teeth up, face +Y: half turn about Y
 cb_ = th_cover_b
-COVER_SEAT = 15.0   # toolhead body front behind the cover, from the cover's back edge, STEP
+COVER_SEAT = 16.0   # toolhead body front behind the cover, from the cover's back edge, STEP
 sk = turn(mesh_of(JOBS / "skull-cover/src/skull.3mf", "klkl-stl"), ("y", 180))
 SKULL_BACK = np.median(sk.triangles_center[sk.face_normals[:, 1] < -0.999, 1])     # flat back, clips stand behind it
 sk.apply_translation([cb_.mean(0)[0] - sk.bounds.mean(0)[0], cb_[0, 1] + COVER_SEAT - SKULL_BACK, cb_[1, 2] - sk.bounds[1, 2]])
 add("skull-cover", sk, group="mods", source="jobs/skull-cover/src/skull.3mf, makerworld 1637023", kind="community",
     note="toolhead front, flat back on the body front")
+# the skull's back corners and its lower ledge sit in the body front: the open toolhead mesh gives way there
+for lo, hi in (((43.4, 46.6, 284.5), (47.9, 47.6, 286.7)), ((70.9, 46.6, 284.5), (75.2, 47.6, 286.7)),
+               ((44.8, 46.5, 234.5), (49.6, 47.2, 234.8)), ((68.3, 46.5, 234.5), (73.2, 47.2, 234.8))):
+    th = outside(th, (lo, hi))
+parts["toolhead"] = (th, *parts["toolhead"][1:])
 
 # spool holder on the tower's back, arm out to the rear leaning outboard, roller across X | printed lying down:
 # root face normal ROOT_N, hub cup opening CUP_N
@@ -516,15 +540,15 @@ LN, LB = np.array([-0.62, -0.22, 0.75]), np.array([-0.27, -0.84, -0.46])   # bra
 LB_MID, LN_IN = -153.8, -105.2     # mid of the channel walls along LB, plate's lever side along LN, read off the mesh
 raw = mesh_of(JOBS / "cable-chain/head-chain.3mf", "top-test-fit-mount-8-p1-stl")
 LN /= np.linalg.norm(LN); LB -= LB.dot(LN) * LN; LB /= np.linalg.norm(LB); LE = np.cross(LN, LB)
-lv_b = B("x-cutter-lever"); foot = lever.vertices[lever.vertices[:, 2] < lever.bounds[0, 2] + 0.5]
+foot = lever_foot
 W = np.c_[LN, LB + LE, LE - LB] @ np.diag([1, 2 ** -0.5, 2 ** -0.5])              # columns: print directions of world X Y Z
 lo_w = (raw.vertices @ W).min(0); mid_w = (raw.bounds[0] * 0 + (lo_w + (raw.vertices @ W).max(0)) / 2)
 # walls' mid plane in world: (y - z) / sqrt2 = LB_MID | lever bar's mid plane: the foot's middle at the box top
 foot_y = (foot[:, 1].min() + foot[:, 1].max()) / 2
-br_z = lv_b[0, 2] + 1
+br_z = box[1, 2]
 br_y = foot_y - (lo_w[2] + LB_MID * 2 ** 0.5 - mid_w[1])
 bracket = mount("head-chain", "top-test-fit-mount-8-p1-stl", LN, LB + LE, "y",
-                (("mid", lv_b[0, 0] - (LN_IN - mid_w[0])), ("mid", br_y), ("min", br_z)))
+                (("mid", foot[:, 0].min() - (LN_IN - mid_w[0])), ("mid", br_y), ("min", br_z)))
 # the arch as it hangs on Flux: its 18 pins in sol's front photo, bracket to hood, photo px, y down
 ARCH = np.array([(1525, 1480), (1530, 1380), (1555, 1225), (1585, 1065), (1600, 885), (1595, 700), (1545, 520), (1460, 345),
                  (1320, 205), (1115, 130), (890, 125), (655, 185), (445, 310), (265, 485), (155, 690), (95, 905), (82, 1110), (80, 1310)])
@@ -628,6 +652,20 @@ for n in ("platform", "cross", "legs"):
         group="mods", source="jobs/drybox/src = makerworld 617618, sol's print", kind="community",
         note="stock 617618 riser, floor arms left out")
 
+# a part loses the volume of every part before it: printed mods stay whole, then the stock parts that sit in others,
+# then the ones they sit in, cables last
+CABLES = [n for n, p in parts.items() if p[3] == "rebuilt"]
+MODS = sorted((n for n, p in parts.items() if p[1] == "mods" and n not in CABLES), key=lambda n: (n.endswith("-links"), n == "riser-cross"))
+ORDER = ["foot-1", "foot-2", "foot-3", "foot-4", "z-rail", "x-rail", "x-motor-core-back", "z-column", "base", "bed-carriage", "plate",
+         "bed", "bed-rear", "x-beam", "x-motor-side", "x-cutter-lever", "x-motor-cable-port", "x-motor-box",
+         "spool-holder-roller", "spool-holder-arm", "screen"]
+assert {n for n, p in parts.items() if p[1] == "stock"} == {*ORDER, "toolhead"}
+SOLID = {n: solid(parts[n][0]) for n in MODS + ORDER + CABLES if parts[n][1] != "stock-only"}
+# Flux's pockets stay out of the stock renders: stl/stock-bare holds the stock parts without them
+bare, _ = seat(SOLID, ORDER)
+fitted, CUTS = seat(SOLID, MODS + ORDER + [n for n in CABLES if n in SOLID])
+for n, m in fitted.items(): parts[n] = (mesh(m), *parts[n][1:])
+
 if __name__ == "__main__":
     import shutil
     shutil.rmtree(OUT, ignore_errors=True)
@@ -635,6 +673,8 @@ if __name__ == "__main__":
     for n, (m, g, s, k, note) in parts.items():
         (OUT / g).mkdir(parents=True, exist_ok=True)
         m.export(OUT / g / f"{n}.stl")
+        if g == "stock":
+            (OUT / "stock-bare").mkdir(exist_ok=True); (mesh(bare[n]) if n in bare else m).export(OUT / "stock-bare" / f"{n}.stl")
         index.append({"part": n, "group": g, "source": s, "kind": k, "note": note,
                       "bounds": np.round(m.bounds, 1).tolist()})
     (D / "parts.json").write_text(json.dumps(index, indent=1))
@@ -660,3 +700,8 @@ if __name__ == "__main__":
     (D / "views.json").write_text(json.dumps(views, indent=1))
     allm = trimesh.util.concatenate([p[0] for p in parts.values() if p[1] != "stock-only"])
     print("parts", len(parts), "| extents", np.round(allm.extents, 1).tolist(), "| bounds", np.round(allm.bounds, 1).tolist())
+    for (a, b), v in CUTS.items():
+        if a in MODS: print(f"mod cut by mod: {a} by {b}, {v:.1f} mm3")
+    hit, open_ = clashes({p.stem: trimesh.load(p) for g in ("stock", "mods") for p in (OUT / g).glob("*.stl")})
+    print("clashes", len(hit), [(round(v, 2), a, b) for v, a, b in hit], "| open mesh inside a solid, spots:", open_)
+    sys.exit(bool(hit or open_))
