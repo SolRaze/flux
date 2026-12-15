@@ -527,6 +527,7 @@ UP, BASE = np.array([0, 0, 1.0]), B("base")
 # side chain, outboard of the base, bend in the YZ plane: screwed to the base underside behind the ports, up to a plug
 # through the x motor box floor beside its outer wall
 FLANGE = 9.5      # bottom mount's screw strip, under the base edge
+# on Flux the strip touches the riser platform's outer rim | here it sits 1.4 into the rim, the build cuts a pocket
 bot = mount("side-chain", "rv03-bottom-mount-v03-3-stl", [-1, -1, 0], [1, -1, 0], "x",
             (("max", BASE[0, 0] + FLANGE), ("mid", -85), ("min", base_z0)), pin=(-13.3, -4.7, 11.2))
 PLUG = 15.2       # top mount's plug above its body, the body stays under the box floor

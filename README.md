@@ -3,7 +3,7 @@ flux
 A1 mini | LAN-only | firmware 01.04, no Authorization Control | driven from OrcaSlicer on the Mac
 
 device
-- model N1 A1 mini | serial in pass entry `Flux` field `sn:` | IP `5.0.0.11`, no reservation yet
+- model N1 A1 mini | serial in pass entry `Flux` field `sn:` | IP `5.0.0.11`, modem DHCP reservation by MAC `68:ee:8f:48:fe:5c`
 - firmware `01.04.00.00` | esp32 `01.11.33.52` | mc `00.00.29.76` | th `00.00.07.72` | nozzle 0.4 stainless | no AMS
 - toolhead USB-C cable fault, repaired | calibration passed
 - name `Flux`, set over MQTT `{"update":{"name":"Flux"}}`
