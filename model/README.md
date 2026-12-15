@@ -2,7 +2,7 @@ model
 
 Flux as it stands | stock A1 mini plus every fitted mod | one STL per part, world frame | local only
 
-renders `renders/` flux | flux-detail | flux-chains | stock | stock-detail | local only, community meshes
+renders `renders/` flux | flux-detail | flux-chains | stock | stock-detail | `zones/` A-K | `*-before-after.png` clip fix | local only, community meshes
 
 frame
 - mm | +X printer left, toward the bed | +Y front | Z up | z 0 under Flux's feet: riser deck, or the table for stock | x 0 y 0 base footprint centre | same as Solder's model
@@ -40,7 +40,7 @@ no official A1 mini CAD exists | nothing here is official or rebuilt
 files
 - `assemble.py`/ builds every part, writes `stl/`, `parts.json`, `views.json` | placements live here, never edit an STL
 - `tools/seat.py`/ pockets and clip check | every build cuts each part by the ones before it in `ORDER`, then lists pairs that share volume, exit 1 on any | toolhead is an open mesh: cut by boxes, checked by surface samples, patches under 1 mm2 can slip
-- `stl/stock/`/ stock machine | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, camera bump, free cables, filament | `stl/mods/`/ fitted mods
+- `stl/stock/`/ stock machine, pockets cut where Flux's parts seat | `stl/stock-bare/`/ same parts uncut, stock renders | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, camera bump, free cables, filament | `stl/mods/`/ fitted mods
 - `render.py`/ black-on-black tiles, style from `tools/preview.py` | close-ups `head` `xmotor` `spool` `covers` `base` `xend` `side-chain` `head-chain` `bed-chain` framed in `views.json`
 - `scene.py`/ writes `Flux.blend` | collections `Stock`, `Stock/Off Flux` hidden, `Flux`
 - `tools/mw3mf.py`/ Bambu 3mf loader | `items(path, scale)` | CLI
