@@ -7,10 +7,10 @@ renders `renders/` flux | flux-detail | flux-chains | stock | stock-detail | `zo
 frame
 - mm | +X printer left, toward the bed | +Y front | Z up | z 0 under Flux's feet: riser deck, or the table for stock | x 0 y 0 base footprint centre | same as Solder's model
 - stock 347 x 305 x 365 W D H, end cap to motor box, no purge arm, spool holder or cables | official 347 x 315 x 365
-- Flux whole 407.5 x 431.1 x 621.2, riser, chains and spool holder in
+- Flux whole 407.5 x 420.3 x 621.5, riser, chains and spool holder in
 
 pose
-- bed centred in Y | toolhead over plate centre | nozzle 100 mm over the plate, `NOZZLE_GAP` | chains show their run
+- plate centre under the nozzle, `BED_Y` | bed rail fixed to the base | nozzle 100 mm over the plate, `NOZZLE_GAP` | chains show their run
 - chains: rigid links hinged pin on pin, mount pin to mount pin | joint angles solved for the smoothest bend that lands, `articulate()`
 - pins found on the meshes, `tools/pins.py` | pitch side 20.2, head 24.1, bed 16.2 | clip on every link
 - every chain starts at the mount with outer lobes, ends at the one with inner lobes: side base to box, head bracket to hood, bed to base
@@ -39,7 +39,7 @@ no official A1 mini CAD exists | nothing here is official or rebuilt
 
 files
 - `assemble.py`/ builds every part, writes `stl/`, `parts.json`, `views.json` | placements live here, never edit an STL
-- `tools/seat.py`/ pockets and clip check | every build cuts each part by the ones before it in `ORDER`, then lists pairs that share volume, exit 1 on any | toolhead is an open mesh: cut by boxes, checked by surface samples, patches under 1 mm2 can slip
+- `tools/seat.py`/ pockets and clip check | `clashes 0` only proves the pockets were cut, `CUTS` in `assemble.py` holds each one's volume | every build cuts each part by the ones before it in `ORDER`, then lists pairs that share volume, exit 1 on any | toolhead is an open mesh: cut by boxes, checked by surface samples, patches under 1 mm2 can slip
 - `stl/stock/`/ stock machine, pockets cut where Flux's parts seat | `stl/stock-bare/`/ same parts uncut, stock renders | `stl/stock-only/`/ off Flux: purge arm, x end cap, z top cap, toolhead cover, camera bump, free cables, filament | `stl/mods/`/ fitted mods
 - `render.py`/ black-on-black tiles, style from `tools/preview.py` | close-ups `head` `xmotor` `spool` `covers` `base` `xend` `side-chain` `head-chain` `bed-chain` framed in `views.json`
 - `scene.py`/ writes `Flux.blend` | collections `Stock`, `Stock/Off Flux` hidden, `Flux`
@@ -75,8 +75,13 @@ guesses | none measured on Flux
 - z top cap top held at the community cap's, keeps 365 tall | x end cap 2 mm past the beam end
 - spool holder arm level, out to the rear and outboard | height from the two screw holes in the maker's rear photo
 - top handle plate on the tower rim, loop toward the bed | the tower mesh's centre tongue and rail top end run into it
-- bed handle ears 8 mm over the plate's front tab, threaded posts down | flush with the plate's tower side, sol's photos
-- skull cover flat back on the toolhead body front, `COVER_SEAT` | contact judged by eye, the toolhead mesh is open
+- tower in the middle of the base's 50.4 mm socket, `TOWER` | gantry, chains and spool holder follow it
+- z carriage cut to the tower and rail outline over its whole height, clears both at any Z | the community slab's boss ran 12 mm into the tower
+- z carriage pocket around the rail, `CARRIAGE_POCKET` | top handle's tab drops into it at full Z, every build checks that | pocket seen in sol's photo, sizes guessed
+- gantry depth: nozzle 113.5 in front of the tower face, 31 in front of the base centre | the base's end stops allow the bed about ±95, 180 travel needs the nozzle within 5 of centre | likely 23 to 31 too deep, measure tower face to nozzle tip on Flux
+- beam 22 mm deep, sized by the 1:1 end cap's opening, not measured
+- bed handle ears 8 mm over the plate's front tab, threaded posts down, squared to the plate by `HANDLE_SKEW` | flush with the plate's tower side, sol's photos
+- skull cover flat back on the toolhead body front, `COVER_SEAT` | no gap on the flat face, corner clips cut into the toolhead by boxes set off the cover
 - chain mounts posed by `mount()`: print directions onto world X Y, then a seat read off sol's photos and the maker's step shots, `../jobs/cable-chain/*-assembly.jpg`
 - head chain bracket runs into the cutter lever's finger end: the real lever is hollow there, the community mesh solid
 - head chain plane turned 13 deg, its two end pins sit at different Y
@@ -88,7 +93,7 @@ guesses | none measured on Flux
 not modelled
 - not printer mods: cutter handle, cutter grips, OOTP lens
 - on Flux, no mesh found: black top cover on the toolhead, black pad on the motor box top
-- not fitted on Flux: scraper `retainer.stl` + M3 nut | camera job `hole-cover.stl`
+- not fitted on Flux: scraper `retainer.stl` + M3 nut
 
 licence
 downloaded meshes BY-NC or MakerWorld exclusive | local only, never published

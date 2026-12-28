@@ -19,6 +19,7 @@ import json
 import sys
 from pathlib import Path
 
+import manifold3d as m3
 import numpy as np
 import trimesh
 
@@ -84,7 +85,7 @@ def add(name, m, group="stock", source="makerworld 2266460 x2", kind="community"
 base_z0 = FOOT_H - FOOT_SINK
 base = add("base", put(turn(load("base-core"), ("z", 180)), ("mid", 0), ("mid", 0), ("min", base_z0)))
 BASE_TOP = base_z0 + 50.0                # flat top of the base, community mesh
-TOWER = np.array([-67.0, -99.5])         # tower socket centre, read off the base mesh
+TOWER = np.array([-65.98, -107.5])       # tower socket centre, read off the base mesh: 50.4 square, the tower is 50
 SOCKET_FLOOR = base_z0 + 30.0
 RAIL_X = 59.0                            # Y rail line on the base
 for i, (sx, sy) in enumerate([(85, 137), (-85, 137), (85, -137), (-85, -137)]):
@@ -103,9 +104,9 @@ add("z-column-cap", put(zc, ("mid", TOWER[0]), ("min", TOWER[1] - 25), ("max", T
     group="stock-only", source="makerworld 588771, 1:1 STEP", note="off Flux, the top handle's plate takes its place")
 add("z-rail", put(turn(load("z-axis-rail"), ("x", 90)), ("mid", TOWER[0]), ("max", TOWER_FRONT + 3), ("max", TOWER_TOP - 12)))
 
-# bed, plate at the front stop of its travel is y +90, render pose has it centred
-BED_Y = 0.0
-carriage = add("bed-carriage", put(load("bed-rail"), ("mid", RAIL_X), ("mid", BED_Y), ("min", BASE_TOP - 2)))
+# bed, travel 180 along Y, render pose has its centre under the nozzle tip, checked where the toolhead is placed
+BED_Y = 31.0
+carriage = add("bed-carriage", put(load("bed-rail"), ("mid", RAIL_X), ("mid", 0), ("min", BASE_TOP - 2)), note="Y rail, fixed to the base")
 bed = add("bed", put(turn(load("bed-base"), ("x", 180)), ("mid", RAIL_X), ("mid", BED_Y), ("min", carriage.bounds[1, 2] - 2)))
 BED_TOP = bed.bounds[1, 2]
 plate = add("plate", put(turn(load("pei-plate"), ("z", 180)), ("mid", RAIL_X), ("min", bed.bounds[0, 1]), ("min", BED_TOP)))
@@ -117,6 +118,7 @@ add("bed-rear", put(bed_back, ("mid", RAIL_X), ("min", bed.bounds[0, 1] - 4), ("
 # x motor box on the tower, gantry height set by the nozzle pose
 NOZZLE_GAP = 100.0      # nozzle tip above the plate in the render pose, mid travel so the chains show their run
 TH_X = RAIL_X           # toolhead over the plate centre
+Z_TRAVEL = 180.0        # official
 CORE_BACK = 10.0        # core-back slab, its boss rides the tower groove
 cb = turn(load("core-back"), ("x", 90))
 core = turn(load("a1-mini-logo-core"), ("x", 90), ("z", 180))
@@ -131,6 +133,15 @@ def cyc(m):
 
 gantry = {}   # built with the x beam centre at z 0, lifted as one below
 gantry["x-motor-core-back"] = put(cb, ("mid", TOWER[0]), ("min", TOWER_FRONT - (cb.extents[1] - CORE_BACK)), ("mid", 0))
+# the community slab's boss runs into the tower: the carriage gives way to the tower and rail outline over its whole height,
+# so it clears them at every Z. The real tower front is flat with the rail let in, sol's photos
+ride = (solid(tower) + solid(parts["z-rail"][0])).project().extrude(200).translate([0, 0, -100])
+gantry["x-motor-core-back"] = mesh(solid(gantry["x-motor-core-back"]) - ride)
+# pocket in its top around the rail, sol's photos: the top handle's tab drops into it at the top of Z travel | depth and width guessed
+CARRIAGE_POCKET = (46.0, 9.3, 14.0)   # width, depth off the tower front, down from the top
+pw, pd, ph = CARRIAGE_POCKET
+gantry["x-motor-core-back"] = mesh(solid(gantry["x-motor-core-back"]) - m3.Manifold.cube([pw, pd + 10, ph + 10]).translate(
+    [TOWER[0] - pw / 2, TOWER_FRONT - 10, gantry["x-motor-core-back"].bounds[1, 2] - ph]))
 gantry["x-motor-box"] = core = put(core, ("mid", BOX_X), ("min", TOWER_FRONT + CORE_BACK), ("mid", 0))
 # z carriage block between the tower slab and the beam, the beam let into its front
 gantry["x-motor-side"] = put(turn(load("core-side"), ("z", 90)), ("mid", TOWER[0]), ("min", TOWER_FRONT + CORE_BACK), ("mid", 0))
@@ -155,10 +166,10 @@ gantry["x-cutter-lever"] = lever
 gantry["x-motor-cable-port"] = put(load("arm-data-cable"), ("mid", core.bounds[1, 0] - 41), ("max", core.bounds[1, 1] - 8), ("min", core.bounds[1, 2] - 4))
 
 
-def camera_off(m, y_clean=20.0):
-    """X motor box without its camera bump: (box, bump). The box profile is read at y_clean, forward of the bump; vertices
+def camera_off(m, front=5.5):
+    """X motor box without its camera bump: (box, bump). The box profile is read this far behind its front face, forward of the bump; vertices
     outside it drop onto its rounded lower inner corner."""
-    seg = trimesh.intersections.mesh_plane(m, [0, 1, 0], [0, y_clean, 0])[:, :, [0, 2]].reshape(-1, 2)
+    seg = trimesh.intersections.mesh_plane(m, [0, 1, 0], [0, m.bounds[1, 1] - front, 0])[:, :, [0, 2]].reshape(-1, 2)
     z0, x1 = seg[:, 1].min(), seg[:, 0].max()
     r = x1 - seg[seg[:, 1] < z0 + 0.01, 0].max()                # corner radius
     v = m.vertices.copy(); out = (v[:, 0] > x1 + 0.05) | (v[:, 2] < z0 - 0.05)
@@ -196,9 +207,26 @@ th.apply_translation(np.array([TH_X, th_ref["hotend"].mean(0)[1], th_ref["hotend
 # Y: the carriage wraps the rail, its back face seated on the beam front at rail height
 rz = xr.bounds[:, 2] + lift; v = th.vertices
 th.apply_translation([0, beam.bounds[1, 1] - v[(v[:, 2] > rz[0]) & (v[:, 2] < rz[1]), 1].min(), 0])
+nozzle_y = th.vertices[th.vertices[:, 2] < th.bounds[0, 2] + 0.3, 1].mean()
+assert abs(nozzle_y - BED_Y) < 0.5, f"nozzle tip at Y {nozzle_y:.2f}, set BED_Y to it"
 for n, m in gantry.items():
     m = m.copy(); m.apply_translation([0, 0, lift]); add(n, m)
 GANTRY_TH = "makerworld 770920 A1 STEP, 1:1 measured"
+
+# the 1:1 end cap sizes the community beam and rail at the left end. Probed on x-end-cap.stp: +X up, +Y front, +Z into the beam
+CAP_IN_X = (-10.70, 15.32)   # cup inside, bottom and top
+CAP_IN_Y = (-13.66, 8.41)    # cup inside, back and front, at the open end where the draft is tightest
+CAP_TAB = (15.41, 27.5)      # screw tab: front face in Y, reach along the beam from the cap's end face
+END_CAP_OVER = 2.0           # cap end face past the beam end, guess
+BEAM_SLIDE = 0.1             # beam depth under the cup's, guess
+bb = B("x-beam").copy(); rb = B("x-rail").copy()
+# beam depth taken off the back: the front carries the rail and the toolhead
+parts["x-beam"][0].vertices[:, 1] = np.interp(parts["x-beam"][0].vertices[:, 1], bb[:, 1], (bb[1, 1] - np.ptp(CAP_IN_Y) + BEAM_SLIDE, bb[1, 1]))
+# rail front flush with the tab's, rail end against the tab's end: sol's top photo
+rail = parts["x-rail"][0]
+rail.vertices[:, 1] = np.interp(rail.vertices[:, 1], rb[:, 1], (rb[0, 1], bb[1, 1] + CAP_TAB[0] - CAP_IN_Y[1]))
+rail = mesh(solid(rail).trim_by_plane([-1, 0, 0], -(bb[1, 0] + END_CAP_OVER - CAP_TAB[1])))
+parts["x-rail"] = (rail, *parts["x-rail"][1:])
 
 
 def shells(m):
@@ -233,12 +261,13 @@ USB_PORT = np.array([*((usb.min(0) + usb.max(0)) / 2)[:2], usb[:, 2].max()])    
 GANTRY_Z = lift
 
 # x beam end cap, 1:1 STEP: open side (STEP +Z) slid over the beam's free end, logo face out
-END_CAP_OVER = 2.0   # cap end face past the beam end, guess
 xb = parts["x-beam"][0].bounds
 cap_raw = trimesh.load(MEAS / "x-end-cap.stl")
 CAP_TURN = R(np.radians(-90), AX["y"], cap_raw.bounds.mean(0))   # shared by both caps: turn() pivots on each one's own bbox
 cap = cap_raw.copy(); cap.apply_transform(CAP_TURN)
-cap_at = put(cap, ("max", xb[1, 0] + END_CAP_OVER), ("mid", xb.mean(0)[1]), ("mid", xb.mean(0)[2]))
+# seated by the cup's inside, not the bbox: the tab and the purge socket hang off one side each
+cap_at = put(cap, ("max", xb[1, 0] + END_CAP_OVER), ("min", xb[1, 1] - CAP_IN_Y[1] + cap_raw.bounds[0, 1]),
+             ("min", xb.mean(0)[2] - np.mean(CAP_IN_X) + cap_raw.bounds[0, 0]))
 add("x-end-cap", cap_at, group="stock-only", source="makerworld 452803, 1:1 STEP", note="purge arm socket underneath")
 # Flux: same cap without the purge arm socket or logo, same STEP frame, so it takes the stock cap's move
 clean = trimesh.load(JOBS / "x-end-cap/out/x-end-cap-clean.stl"); clean.apply_transform(CAP_TURN)
@@ -397,6 +426,7 @@ fc = turn(trimesh.load(JOBS / "camera/out/front-cover.stl"), ("x", 90))   # prin
 fc = put(fc, ("mid", box.mean(0)[0]), ("max", box[1, 1] + FC_PROUD), ("mid", box.mean(0)[2]))
 add("camera-front-cover", fc, group="mods", source="jobs/camera/out/front-cover.stl = makerworld 385794", kind="community",
     note="X motor box front face, centred")
+camera_bump.apply_translation([0, 0, GANTRY_Z])
 add("stock-camera", camera_bump, group="stock-only", source="makerworld 2266460, bump cut off the x motor box", kind="community",
     note="off Flux")
 HC_PROUD = 0.2     # keeps its faces off the box's own
@@ -409,16 +439,20 @@ add("camera-hole-cover", hc, group="mods", source="jobs/camera/out/hole-cover.st
 # skull cover, MakerWorld 1637023: in the front cover's place, teeth down, the extruder dial in its right eye.
 # Printed teeth up, face +Y: half turn about Y
 cb_ = th_cover_b
-COVER_SEAT = 16.0   # toolhead body front behind the cover, from the cover's back edge, STEP
+COVER_SEAT = 15.0   # toolhead body front behind the cover, from the cover's back edge, STEP
 sk = turn(mesh_of(JOBS / "skull-cover/src/skull.3mf", "klkl-stl"), ("y", 180))
+chip = np.unique(sk.faces[min(shells(sk), key=len)])     # one clip foot hangs 0.006 mm off the skull in the download
+sk.vertices[chip] += [0, 0.01, 0]
 SKULL_BACK = np.median(sk.triangles_center[sk.face_normals[:, 1] < -0.999, 1])     # flat back, clips stand behind it
 sk.apply_translation([cb_.mean(0)[0] - sk.bounds.mean(0)[0], cb_[0, 1] + COVER_SEAT - SKULL_BACK, cb_[1, 2] - sk.bounds[1, 2]])
 add("skull-cover", sk, group="mods", source="jobs/skull-cover/src/skull.3mf, makerworld 1637023", kind="community",
     note="toolhead front, flat back on the body front")
-# the skull's back corners and its lower ledge sit in the body front: the open toolhead mesh gives way there
-for lo, hi in (((43.4, 46.6, 284.5), (47.9, 47.6, 286.7)), ((70.9, 46.6, 284.5), (75.2, 47.6, 286.7)),
-               ((44.8, 46.5, 234.5), (49.6, 47.2, 234.8)), ((68.3, 46.5, 234.5), (73.2, 47.2, 234.8))):
-    th = outside(th, (lo, hi))
+# the skull's back corners and its lower ledge sit in the body front: the open toolhead mesh gives way there.
+# Boxes off the cover's low corner, Y off the body front
+BODY = np.array([cb_[0, 0], cb_[0, 1] + COVER_SEAT, cb_[0, 2]])
+for lo, hi in (((10.9, -2.9, 71.8), (15.4, 0.1, 74.1)), ((38.4, -2.9, 71.8), (42.7, 0.1, 74.1)),
+               ((12.3, -2.1, 21.8), (17.1, 0.1, 22.2)), ((35.8, -2.1, 21.8), (40.7, 0.1, 22.2))):
+    th = outside(th, (BODY + lo, BODY + hi))
 parts["toolhead"] = (th, *parts["toolhead"][1:])
 
 # spool holder on the tower's back, arm out to the rear leaning outboard, roller across X | printed lying down:
@@ -461,10 +495,11 @@ add("top-handle", h, group="mods", source="jobs/handle/handle.stl, " + MW.format
 # the top shell's threaded posts down into the bottom shell's holes
 PB = B("plate")
 SHELL = 3.2        # top shell without its posts, read off the mesh
+HANDLE_SKEW = 0.82   # deg, the shells lie this far off square on the maker's plate
 EARS = 8.0         # the ears reach this far over the plate, its edge then stops at the posts
 for n, dz in (("handle-r2-stl", -1), ("handle-2-r2-stl", 1)):
     m = mesh_of(JOBS / "bed-handle/bed-handle.3mf", n)
-    m = turn(m, ("z", -90), *([("y", 180)] if dz > 0 else []))     # long side across X, top shell printed posts up
+    m = turn(m, ("z", -90), *([("y", 180)] if dz > 0 else []), ("z", HANDLE_SKEW))     # long side across X, top shell printed posts up
     z = ("max", PB[1, 2] + SHELL) if dz > 0 else ("max", PB[0, 2])
     add(f"bed-handle-{'top' if dz > 0 else 'bottom'}", put(m, ("min", PB[0, 0]), ("min", PB[1, 1] - EARS), z),
         group="mods", source="jobs/bed-handle/bed-handle.3mf (Grove3D)", kind="community", note="ears clamped on the plate's front tab, flush with the plate's tower side, photos")
@@ -530,9 +565,10 @@ FLANGE = 9.5      # bottom mount's screw strip, under the base edge
 # on Flux the strip touches the riser platform's outer rim | here it sits 1.4 into the rim, the build cuts a pocket
 bot = mount("side-chain", "rv03-bottom-mount-v03-3-stl", [-1, -1, 0], [1, -1, 0], "x",
             (("max", BASE[0, 0] + FLANGE), ("mid", -85), ("min", base_z0)), pin=(-13.3, -4.7, 11.2))
+TOP_FRONT = 28.5  # top mount's middle behind the box front, sol's photos
 PLUG = 15.2       # top mount's plug above its body, the body stays under the box floor
 top = mount("side-chain", "rv03-top-mount-v05-1-stl", [1, 0, 0], [0, 0, 1], "x",
-            (("mid", bot[2][0]), ("mid", -3), ("max", box[0, 2] + PLUG)))
+            (("mid", bot[2][0]), ("mid", box[1, 1] - TOP_FRONT), ("max", box[0, 2] + PLUG)))
 chain_job("side-chain", "a1-chain-stl", "a1-chain-clip-stl", "side-chain", [-1, 0, 0], bot, top, UP, UP, 12)
 
 # head chain: bracket round the cutter lever, up, over in an arch and down onto the hood on the toolhead's filament hub.
@@ -665,6 +701,9 @@ SOLID = {n: solid(parts[n][0]) for n in MODS + ORDER + CABLES if parts[n][1] != 
 # Flux's pockets stay out of the stock renders: stl/stock-bare holds the stock parts without them
 bare, _ = seat(SOLID, ORDER)
 fitted, CUTS = seat(SOLID, MODS + ORDER + [n for n in CABLES if n in SOLID])
+# a tube cut by its mount leaves loose lens-shaped bits beside the run
+for n in CABLES:
+    if n in fitted: fitted[n] = max(fitted[n].decompose(), key=lambda m: m.volume())
 for n, m in fitted.items(): parts[n] = (mesh(m), *parts[n][1:])
 
 if __name__ == "__main__":
@@ -705,4 +744,7 @@ if __name__ == "__main__":
         if a in MODS: print(f"mod cut by mod: {a} by {b}, {v:.1f} mm3")
     hit, open_ = clashes({p.stem: trimesh.load(p) for g in ("stock", "mods") for p in (OUT / g).glob("*.stl")})
     print("clashes", len(hit), [(round(v, 2), a, b) for v, a, b in hit], "| open mesh inside a solid, spots:", open_)
-    sys.exit(bool(hit or open_))
+    # top of Z travel: the carriage raised there must clear the handle
+    top = (solid(parts["x-motor-core-back"][0]).translate([0, 0, Z_TRAVEL - NOZZLE_GAP]) ^ solid(parts["top-handle"][0])).volume()
+    print(f"carriage into the top handle at full Z: {top:.1f} mm3")
+    sys.exit(bool(hit or open_ or top > 0.1))

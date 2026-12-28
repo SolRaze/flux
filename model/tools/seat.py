@@ -70,7 +70,9 @@ def probe(t, s, r=0.05, step=0.3, n=400_000):
     o = trimesh.convex.convex_hull(np.r_[np.eye(3), -np.eye(3)] * r)
     v = (p[:, None] + o.vertices[None]).reshape(-1, 3); f = (o.faces[None] + 6 * np.arange(len(p))[:, None, None]).reshape(-1, 3)
     hit = m3.Manifold(m3.Mesh64(v, f.astype(np.uint64))) ^ s
-    return sum(x.volume() > 0.99 * o.volume for x in hit.decompose())
+    # full thickness on every axis: halves of neighbours on a flush face merge into one bit as big as a whole octahedron
+    full = lambda x: min(np.ptp(np.array(x.bounding_box()).reshape(2, 3), axis=0)) > 1.98 * r
+    return sum(x.volume() > 0.99 * o.volume and full(x) for x in hit.decompose())
 
 
 def clashes(meshes):
