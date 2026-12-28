@@ -1,6 +1,6 @@
 """Flux as it stands: stock A1 mini plus every fitted mod, one STL per part in the world frame.
 
-    ~/Projects/Assets/cad/.venv/bin/python -I assemble.py
+    ~/Projects/Assets/draw/.venv/bin/python -I assemble.py
 
 Reads  ref/stock-community/*.stl   stock parts, MakerWorld 2266460 at 2x, from tools/mw3mf.py
        ref/measured/*.stl           1:1 parts from STEP, tools/step2parts.py: toolhead (770920), x beam end cap (452803)

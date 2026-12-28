@@ -1,6 +1,6 @@
 """Bambu 3mf to one mesh per build item, named from Metadata/model_settings.config.
 
-    ~/Projects/Assets/cad/.venv/bin/python -I mw3mf.py <in.3mf> <out dir> [scale]
+    ~/Projects/Assets/draw/.venv/bin/python -I mw3mf.py <in.3mf> <out dir> [scale]
 
 Inline meshes and component files both handled. Plate pose kept, scale applied about the origin.
 As a script: writes <out dir>/<name>.stl and prints name, extents (mm after scale), triangle count.
