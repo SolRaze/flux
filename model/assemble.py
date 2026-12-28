@@ -269,11 +269,11 @@ cap = cap_raw.copy(); cap.apply_transform(CAP_TURN)
 cap_at = put(cap, ("max", xb[1, 0] + END_CAP_OVER), ("min", xb[1, 1] - CAP_IN_Y[1] + cap_raw.bounds[0, 1]),
              ("min", xb.mean(0)[2] - np.mean(CAP_IN_X) + cap_raw.bounds[0, 0]))
 add("x-end-cap", cap_at, group="stock-only", source="makerworld 452803, 1:1 STEP", note="purge arm socket underneath")
-# Flux: same cap without the purge arm socket or logo, same STEP frame, so it takes the stock cap's move
-clean = trimesh.load(JOBS / "x-end-cap/out/x-end-cap-clean.stl"); clean.apply_transform(CAP_TURN)
-clean.apply_translation(cap_at.bounds[0] - cap.bounds[0])
-add("x-end-cap-clean", clean, group="mods", source="jobs/x-end-cap/build.py from makerworld 452803", kind="community",
-    note="purge socket and logo removed")
+# Flux: same cap without the purge arm socket or logo, soft corners, same STEP frame, so it takes the stock cap's move
+rnd = trimesh.load(JOBS / "x-end-cap/out/x-end-cap-round.stl"); rnd.apply_transform(CAP_TURN)
+rnd.apply_translation(cap_at.bounds[0] - cap.bounds[0])
+add("x-end-cap-round", rnd, group="mods", source="jobs/x-end-cap/round.py from makerworld 452803", kind="community",
+    note="purge socket and logo removed, soft corners")
 
 # purge arm on the beam's left end, snapped on Flux: stock render only
 pw = put(turn(load("purge-wiper-2"), ("z", 90)), ("min", beam.bounds[1, 0] - 12), ("mid", BEAM_Y + 6), ("max", beam.bounds[1, 2] + 8))
@@ -726,7 +726,7 @@ if __name__ == "__main__":
     views = {"head": (*around("toolhead"), (0.9, 1.2, 0.6)),
              "xmotor": (*around("x-motor-box", "x-motor-side", "x-cutter-lever"), (-0.6, 1.4, 0.7)),
              "base": (*around("base"), (-1.0, 1.0, 0.45)),
-             "xend": (*around("x-end-cap-clean", pad=3.0), (1.0, 1.2, 0.5)),
+             "xend": (*around("x-end-cap-round", pad=3.0), (1.0, 1.2, 0.5)),
              "spool": (*around("z-column-cap", "top-handle", "spool-holder-arm", "spool-holder-roller"),
                      (0.5, 1.4, 0.5)),
              "covers": (*around("x-motor-box", "camera-front-cover"), (1.2, 1.0, 0.9)),

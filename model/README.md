@@ -25,7 +25,7 @@ sources | per part, with pose note and bounds: `parts.json`
 | MakerWorld 588771 STEP | z top cap, stock only, off Flux | community 1:1 |
 | MakerWorld 3287063 STEP | z top cap, unused, agrees with 588771 within 0.6 mm | community 1:1 |
 | MakerWorld 452803 STEP | x beam end cap, stock | community 1:1 |
-| `../jobs/x-end-cap/` 452803 cut | x beam end cap on Flux: no purge arm socket, no logo | community 1:1 |
+| `../jobs/x-end-cap/` 452803 cut | x beam end cap on Flux: no purge arm socket, no logo, soft corners | community 1:1 |
 | MakerWorld 1769411 spool holder | arm + roller on the tower's back, root centre z 135 `HOLDER_Z` | community, stand-in for the stock holder |
 | `../jobs/handle/` MakerWorld 2051485 | top handle, in the z top cap's place | community |
 | `../jobs/skull-cover/` MakerWorld 1637023 | skull cover, in the toolhead cover's place | community |
@@ -63,6 +63,17 @@ $B -b --factory-startup -P scene.py
 ```
 sheets: `montage` six sides 3x2, the rest 4x2, flux chains 3x1, `renders/zones/` one 4x2 sheet per zone A-K, tile code names a fault, then `magick <sheet> -colors 96 -strip PNG8:<sheet>`
 run from a folder with no stray `.py`
+
+revisions | not in the model | a part enters `assemble.py` only once it is printed and on Flux, then its line goes
+| part | file | goes on | state |
+|---|---|---|---|
+| top handle | `../jobs/handle/handle.stl` 2051485 | tower top, first | printing |
+| tube coupler | `../jobs/inlet/src/coupler-2155121.stl` | slides into the top handle, stock spool arm bolts on top | printing |
+| usb foot + latch | `../jobs/usb-foot/out/` | toolhead USB-C housing, takes the head chain's end | printing, fit unproven |
+| single tube toolhead inlet | none yet | in place of the 4 port hub | part not picked |
+| inlet box | `../jobs/inlet/flux-inlet-box*.gcode.3mf` | top handle, round the inlet | sliced, stock connector to measure |
+| dry box, 1 spool | `../jobs/drybox-single/` | under the riser, floor arms out | sliced |
+| dry box, 3 spools | `../jobs/drybox/` | riser legs | design only |
 
 guesses | none measured on Flux
 - every placement read off the community mesh and photos
