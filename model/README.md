@@ -54,7 +54,7 @@ regenerate
 ```sh
 cd ~/Projects/Devices/flux/model
 ~/Projects/Assets/draw/.venv/bin/python -I assemble.py
-B=/Applications/Blender.app/Contents/MacOS/Blender
+B=~/.config/scripts/kblend
 V=front,back,left,right,top,iso,iso-rear,iso-left,head,xmotor,spool,covers,base,xend
 $B -b --factory-startup -P render.py -- /tmp/tiles flux stl/stock stl/mods --views $V,side-chain,head-chain,bed-chain --px 900
 $B -b --factory-startup -P render.py -- /tmp/tiles stock stl/stock-bare stl/stock-only --views $V --px 900

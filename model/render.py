@@ -1,6 +1,6 @@
 """Preview tiles of the assembled model, black on black, lit edges, pale outline.
 
-    B=/Applications/Blender.app/Contents/MacOS/Blender
+    B=~/.config/scripts/kblend
     $B -b --factory-startup -P render.py -- <out dir> <tag> <stl dir> [<stl dir> ...] [--views front,left,iso] [--px 900]
 
 Imports every STL under the given folders, already in the world frame from assemble.py, and shoots

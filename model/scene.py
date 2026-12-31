@@ -1,6 +1,6 @@
 """Flux.blend from the STLs assemble.py writes, one object per part, grouped like Solder's scene.
 
-    B=/Applications/Blender.app/Contents/MacOS/Blender
+    B=~/.config/scripts/kblend
     $B -b --factory-startup -P scene.py
 
 Collections: `Stock` (shown) | `Stock/Off Flux` (hidden, purge arm and the spool holder in its stock pose) |
