@@ -16,6 +16,7 @@ scripts
 - `watch.py`/ knave ARP capture of Flux traffic, restores on exit | `scp` to knave, `sudo python3 watch.py 300` | not published
 - `probe.py`/ spoofed-source ping, positive control for `watch.py` | failed its own test, no proof yet | not published
 - `flux.sh`/ `slice <model> [process.json] [filament.json]` writes `<name>.gcode.3mf` in cwd | `send <X.gcode.3mf>` upload + start through the knave shim, `FLUX_SHIM` overrides `http://5.0.0.100:7126`, no confirm | vibration check, flow cali, AMS, timelapse off, bed leveling on | replies `success` even when a paused job blocks the start, read `gcode_state` and `subtask_name` after
+- `upload.py`/ `<X.gcode.3mf>...` upload only, never starts a print | FTPS straight to Flux, works with knave down | checks each size after | no file lists the card
 - `gcheck.py`/ `<X.gcode.3mf>...` no-purge and slow-motion check | fails on X below -6, filament change, travel over 200 mm/s or 2000 mm/s2, outside 180 mm | normal jobs fail it by design
 - `flatten.py`/ `kind name out [overlay]` fetches upstream BBL json, flattens `inherits`, overlays a local preset | Orca CLI cannot read packed `.opc` system presets
 - toolpath texture scripts `paths.py` `imgfill.py` `zwave.py` `forms.py` `outlines.py`/ `~/Projects/Code/toolpath`, shared with Solder, not published
