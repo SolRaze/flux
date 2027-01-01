@@ -24,14 +24,18 @@ def ftp(path, out=None):
 def pull():
     A = os.path.join(OUT, "archive"); os.makedirs(A, exist_ok=True)
     jobs = sorted((int(l.split()[4]), l.split(None, 8)[8]) for l in ftp("").splitlines() if l.endswith(".gcode.3mf"))
-    done = set(os.listdir(A))
-    todo = [j for j in jobs if j[1][:-10] not in done]
+    # name and size: a re-slice under the same name is a new archive entry
+    done = {(f, os.path.getsize(os.path.join(d, f))) for d, _, fs in os.walk(A) for f in fs if f.endswith(".gcode.3mf")}
+    todo = [j for j in jobs if (j[1], j[0]) not in done]
     w(f"sd jobs={len(jobs)} archived={len(done)} new={len(todo)} (smallest first)")
     for size, f in todo:
         n = f[:-10]; tmp = os.path.join(A, ".part"); ftp(f, tmp)
         with open(tmp, "rb") as fh: h = hashlib.sha256(fh.read()).hexdigest()[:12]
         d = os.path.join(A, n, h); os.makedirs(d, exist_ok=True); os.replace(tmp, os.path.join(d, f))
-        bbl = ftp(f"cache/1_{n}.gcode.bbl")
+        try: bbl = ftp(f"cache/1_{n}.gcode.bbl")
+        except subprocess.CalledProcessError as e:
+            if e.returncode != 78: raise  # 78 = no such file, some jobs have no cache entry
+            bbl = ""
         if bbl:
             with open(os.path.join(d, "send.bbl.json"), "w") as fh: fh.write(bbl)
         with zipfile.ZipFile(os.path.join(d, f)) as z:

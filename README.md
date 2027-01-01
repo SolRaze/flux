@@ -22,6 +22,7 @@ scripts
 - toolpath texture scripts `paths.py` `imgfill.py` `zwave.py` `forms.py` `outlines.py`/ `~/Projects/Code/toolpath`, shared with Solder, not published
 - `FLUX_DUMP=1 mqtt.py`/ full `push_status` json
 - `fluxlog.py`/ klippy-style log, polls the shim's `/server/flux/raw`, never MQTT | state, stage, layer timing, HMS, errors, stats every 60 s | job end pulls `.gcode.3mf`, cache `.bbl`, `job.json` into `archive/<name>/<sha12>/` | env `FLUX_SHIM` `BAMBU_HOST` `BAMBU_ACCESS_CODE`
+- `spool.py`/ grams left on the loaded roll | reads the log and archive on knave, extrusion from the gcode, failed jobs up to the layer reached | writes `Left g` `As of` in `~/Projects/filament.md` | `spool.py <grams>` sets a weighed roll | `--since "<date> <time>"` lists only | `--test`
 - `grab.py`/ one camera JPEG from port 6000 | `python3 grab.py out.jpg`, code as `mqtt.py` | camera unplugged, works only when refitted
 - `resume.py`/ `<X.gcode.3mf> <layer> <out> [dz] [nozzle] [bed]` restarts a job at `M73 L<layer>` on the part still on the plate | no homing, no leveling, 15 mm purge at X20 Y20, dz added to every Z | trusts the XY and Z the stopped job left, paper-check the top and XY before send
 - `plate-explode.py`/ `<X.3mf> <dir>` one OBJ per plate item + `items.json` names and bboxes
