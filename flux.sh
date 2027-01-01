@@ -16,6 +16,8 @@ slice)
 send)
   f=$(basename "$2")
   S=${FLUX_SHIM:-http://5.0.0.100:7126}
+  # grams left on the loaded roll, a tracker fault never blocks the print
+  python3 "$D/spool.py" || echo "flux.sh: spool.py failed, grams left not updated" >&2
   curl -sfS -F "file=@$2;filename=$f" -F root=gcodes "$S/server/files/upload" >/dev/null
   curl -sfS -H 'Content-Type: application/json' "$S/printer/print/start" -d "$(printf '{"filename":"%s","plate":1,"use_ams":false,"vibration_cali":false,"bed_leveling":true,"flow_cali":false,"timelapse":false,"layer_inspect":false}' "$f")"
   echo
